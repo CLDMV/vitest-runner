@@ -62,6 +62,7 @@ import {
 	removeScratchRootSync
 } from "./core/scratch.mjs";
 import { assertUnshareWorks, inPidNamespace, ISOLATE_ENV, isolationRequested, runIsolated, shouldIsolate } from "./core/isolate.mjs";
+import { showHelp } from "./cli/help.mjs";
 import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from "./core/watchdog.mjs";
 
 /**
@@ -149,9 +150,20 @@ function getHeapForFile(filePath, globalMaxMb, overrides) {
  * guarantee that cleanup regardless of how `runImpl` returns or throws.
  *
  * @param {RunOptions} opts
+ * A `--help` / `-h` in `vitestArgs` prints the CLI help and returns `0` (with `json`, `{ exitCode: 0, help: true }`)
+ * without discovering or running anything.
+ *
  * @returns {Promise<number|object>} `0`/`1` by default; JSON report object when `opts.json` is true.
  */
 export async function run(opts) {
+	// A repo's tests/run-vitest.mjs harness forwards its flags as vitestArgs, so `--help` lands
+	// here rather than in the CLI's own parser. Answer it instead of running the whole suite.
+	if (opts.vitestArgs?.some((arg) => arg === "--help" || arg === "-h")) {
+		if (opts.json) return { exitCode: 0, help: true };
+		showHelp();
+		return 0;
+	}
+
 	if (shouldIsolate(isolationRequested(opts.isolate), { namespaced: inPidNamespace })) {
 		if (process.platform !== "linux")
 			throw new Error(`vitest-runner: isolation (isolate / ${ISOLATE_ENV}=1) needs Linux; this is ${process.platform}.`);
