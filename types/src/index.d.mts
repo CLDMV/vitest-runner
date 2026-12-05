@@ -13,6 +13,9 @@
  * guarantee that cleanup regardless of how `runImpl` returns or throws.
  *
  * @param {RunOptions} opts
+ * A `--help` / `-h` in `vitestArgs` prints the CLI help and returns `0` (with `json`, `{ exitCode: 0, help: true }`)
+ * without discovering or running anything.
+ *
  * @returns {Promise<number|object>} `0`/`1` by default; JSON report object when `opts.json` is true.
  */
 export function run(opts: RunOptions): Promise<number | object>;
