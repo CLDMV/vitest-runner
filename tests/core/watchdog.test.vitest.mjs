@@ -25,6 +25,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isAlive } from "../helpers/is-alive.mjs";
 // run, runSingleFile and the live-child registry come from the package itself, so that under
 // `--mode=dist` they are all the built copy and share one registry.
 import { killChildProcessGroups, liveChildCount, run, runSingleFile } from "@cldmv/vitest-runner";
@@ -60,15 +61,11 @@ afterEach(async () => {
 	await fsp.rm(WORK, { recursive: true, force: true });
 });
 
-/** @param {number} pid */
-const isAlive = (pid) => {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-};
+/**
+ * A killed grandchild can stay a zombie indefinitely in a container whose PID 1 doesn't reap, which is why
+ * isAlive treats zombies as dead. The longer timeout only covers scheduling delay on a busy runner.
+ */
+const DEATH_WAIT = { timeout: 10_000, interval: 50 };
 
 /**
  * Run the stand-in in `mode` and return the result plus the grandchild's pid.
@@ -166,7 +163,7 @@ describe.runIf(usesProcessGroups())("runSingleFile — watchdog", () => {
 		expect(result.timedOut).toBe("printed nothing for 1500 ms");
 		expect(result.errors[0]).toContain("stand-in started grandchild");
 		expect(grandchild).toBeGreaterThan(0);
-		await vi.waitFor(() => expect(isAlive(grandchild)).toBe(false));
+		await vi.waitFor(() => expect(isAlive(grandchild)).toBe(false), DEATH_WAIT);
 	});
 
 	it("says so when a killed file printed nothing at all", async () => {
@@ -182,7 +179,7 @@ describe.runIf(usesProcessGroups())("runSingleFile — watchdog", () => {
 		const { result, grandchild } = await runStandIn("ignore-term", { idleTimeoutMs: 1500, timeoutMs: 2000, killGraceMs: 1500 });
 		expect(result.timedOut).toBe("printed nothing for 1500 ms");
 		expect(result.rawOutput).toContain("stand-in got SIGTERM, ignoring it");
-		await vi.waitFor(() => expect(isAlive(grandchild)).toBe(false));
+		await vi.waitFor(() => expect(isAlive(grandchild)).toBe(false), DEATH_WAIT);
 	});
 
 	it("reports anyway when a process outside the group keeps the output pipes open", async () => {
@@ -221,7 +218,7 @@ describe.runIf(usesProcessGroups())("runSingleFile — watchdog", () => {
 		const { result, grandchild } = await pending;
 		expect(result.code).toBe(1);
 		expect(result.timedOut).toBeUndefined();
-		await vi.waitFor(() => expect(isAlive(grandchild)).toBe(false));
+		await vi.waitFor(() => expect(isAlive(grandchild)).toBe(false), DEATH_WAIT);
 		expect(killChildProcessGroups()).toBe(0);
 	});
 });
