@@ -98,7 +98,7 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @property {string[]} [exclude=[]] - Directory / file globs, relative to `cwd`, that discovery never enters (e.g. `['tmp/**']`). Applies to both the default scan and partial-path pattern resolution.
  * @property {PerFileHeapOverride[]} [perFileHeapOverrides=[]] - Per-file minimum heap overrides.
  * @property {number} [fileTimeoutMs] - Longest one test file may run before its process group is killed and the file reported as failed. Defaults to `VITEST_FILE_TIMEOUT` (seconds) or 30 minutes; `0` = no limit.
- * @property {number} [fileIdleTimeoutMs] - Longest one test file may go without printing anything before it is killed the same way. Defaults to `VITEST_FILE_IDLE_TIMEOUT` (seconds) or 10 minutes; `0` = no limit.
+ * @property {number} [fileIdleTimeoutMs] - Longest one test file may go without printing anything, while its processes use almost no CPU, before it is killed the same way. Defaults to `VITEST_FILE_IDLE_TIMEOUT` (seconds) or 10 minutes; `0` = no limit.
  * @property {import('./core/watchdog.mjs').PerFileTimeoutOverride[]} [perFileTimeoutOverrides=[]] - Per-file limits for known slow files; the first matching `pattern` wins and replaces the limits it sets.
  * @property {string[]} [conditions=[]] - Additional `--conditions` Node flags forwarded to children.
  * @property {string} [nodeEnv='development'] - Value for `NODE_ENV` in child processes.

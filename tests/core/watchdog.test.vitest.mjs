@@ -80,6 +80,8 @@ async function runStandIn(mode, opts = {}) {
 		vitestBin: STAND_IN,
 		streamOutput: false,
 		extraEnv: { WATCHDOG_MODE: mode, WATCHDOG_PID_FILE: pidFile },
+		// These tests pin which limit fires first, so keep the CPU check out of it; watchdog-busy covers it.
+		cpuSampler: () => undefined,
 		...opts
 	});
 	const grandchild = fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, "utf8")) : undefined;

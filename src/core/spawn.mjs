@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T19:39:18-08:00 (1795664358)
+ *	@Last modified time: 2026-12-09T00:18:23-08:00 (1796804303)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -25,7 +25,16 @@ import { fileURLToPath } from "node:url";
 import { HEARTBEAT_FD_ENV } from "./heartbeat-reporter.mjs";
 import { parseVitestOutput } from "./parse.mjs";
 import { buildEnv } from "../utils/env.mjs";
-import { formatLimit, KILL_GRACE_MS, killProcessGroup, tailLines, trackChild, usesProcessGroups } from "./watchdog.mjs";
+import {
+	formatLimit,
+	isBusyDelta,
+	KILL_GRACE_MS,
+	killProcessGroup,
+	readProcessGroupCpuMs,
+	tailLines,
+	trackChild,
+	usesProcessGroups
+} from "./watchdog.mjs";
 import {
 	findVitestPackage,
 	isSupportedVitestVersion,
@@ -79,15 +88,20 @@ export const HEARTBEAT_REPORTER_PATH = fileURLToPath(new URL("./heartbeat-report
  *
  * @param {string} filePath - Test file path (relative to `cwd` or absolute).
  * The child runs in its own process group (POSIX). With `timeoutMs` or `idleTimeoutMs` set,
- * a file that runs longer than `timeoutMs`, or prints nothing for `idleTimeoutMs`, has its
- * whole group killed (SIGTERM, then SIGKILL after `killGraceMs`) and is reported as failed
- * with the reason and its last output lines. `0` or unset means no limit.
+ * a file that runs longer than `timeoutMs`, or prints nothing for `idleTimeoutMs` while its
+ * processes use (almost) no CPU, has its whole group killed (SIGTERM, then SIGKILL after `killGraceMs`) and is reported as failed
+ * with the reason and its last output lines. `0` or unset means no limit. When the idle limit
+ * passes, the CPU the group used since the timer was armed decides: enough (see
+ * `isBusyDelta`) and the limit starts over, so a long file that prints only at the end isn't
+ * killed; a file that spins the CPU forever is caught by `timeoutMs`. The baseline can predate the
+ * last output by up to a tenth of the idle limit, so a file that hangs right after a burst of work
+ * can take up to about twice the idle limit to be killed.
  *
  * With `heartbeat`, the child also loads core/heartbeat-reporter.mjs, which writes to an
  * extra pipe while tests make progress. That counts as output for the idle limit, so a
  * file whose reporters print nothing until the end (coverage runs) isn't taken for idle.
  *
- * @param {SpawnBaseOptions & { vitestArgs?: string[], streamOutput?: boolean, excludePaths?: string[], extraEnv?: NodeJS.ProcessEnv, timeoutMs?: number, idleTimeoutMs?: number, killGraceMs?: number, heartbeat?: boolean }} opts
+ * @param {SpawnBaseOptions & { vitestArgs?: string[], streamOutput?: boolean, excludePaths?: string[], extraEnv?: NodeJS.ProcessEnv, timeoutMs?: number, idleTimeoutMs?: number, killGraceMs?: number, heartbeat?: boolean, cpuSampler?: (pgid: number) => number|undefined }} opts
  * @returns {Promise<SingleFileResult>}
  * @example
  * const result = await runSingleFile('src/tests/foo.test.vitest.mjs', {
@@ -116,7 +130,9 @@ export function runSingleFile(filePath, opts) {
 		timeoutMs = 0,
 		idleTimeoutMs = 0,
 		killGraceMs = KILL_GRACE_MS,
-		heartbeat = false
+		heartbeat = false,
+		// Reads the CPU time used by a process group (ms); injectable for tests.
+		cpuSampler = readProcessGroupCpuMs
 	} = opts;
 
 	return new Promise((resolve) => {
@@ -206,10 +222,46 @@ export function runSingleFile(filePath, opts) {
 		if (timeoutMs > 0) {
 			timers.push(setTimeout(() => fire(`ran longer than ${formatLimit(timeoutMs)}`), timeoutMs).unref());
 		}
+		// CPU used by the file's process group when the idle timer was armed; undefined = no sample.
+		// A fresh group has used about no CPU, so the first baseline is 0 rather than a /proc scan at spawn.
+		let cpuBaseline = 0;
+		// performance.now() of the last sample, set even when the sample was undefined so a missing
+		// /proc doesn't get rescanned on every chunk of output.
+		let lastSampleAt = performance.now();
+		const sampleCpu = () => {
+			try {
+				return cpuSampler(child.pid);
+			} catch {
+				return undefined; // a failed sample means "not busy": the file is killed as idle
+			}
+		};
+		const armIdle = () => {
+			clearTimeout(idleTimer);
+			idleTimer = setTimeout(onIdle, idleTimeoutMs).unref();
+		};
+		// The idle limit passed without output. A file whose processes used CPU meanwhile is working
+		// (vitest prints a file's results only when it completes), so the limit starts over.
+		const onIdle = () => {
+			if (timedOut !== undefined) return; // the time limit already fired
+			const now = sampleCpu();
+			lastSampleAt = performance.now();
+			// A negative delta (a group member reaped outside the group) is below the threshold: not busy.
+			if (isBusyDelta(cpuBaseline, now, idleTimeoutMs)) {
+				cpuBaseline = now;
+				armIdle();
+				return;
+			}
+			fire(`printed nothing for ${formatLimit(idleTimeoutMs)}`);
+		};
 		const resetIdle = () => {
 			if (idleTimeoutMs <= 0 || timedOut !== undefined) return;
-			clearTimeout(idleTimer);
-			idleTimer = setTimeout(() => fire(`printed nothing for ${formatLimit(idleTimeoutMs)}`), idleTimeoutMs).unref();
+			// Chatty output must not rescan /proc each time: keep a baseline sampled within the last tenth
+			// of the idle limit, so the CPU window is never more than 10% longer than the limit.
+			if (performance.now() - lastSampleAt >= idleTimeoutMs / 10) {
+				cpuBaseline = sampleCpu();
+				lastSampleAt = performance.now();
+			}
+			armIdle();
 		};
 		resetIdle();
 

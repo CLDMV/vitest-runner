@@ -3,15 +3,20 @@
  *
  * @param {string} filePath - Test file path (relative to `cwd` or absolute).
  * The child runs in its own process group (POSIX). With `timeoutMs` or `idleTimeoutMs` set,
- * a file that runs longer than `timeoutMs`, or prints nothing for `idleTimeoutMs`, has its
- * whole group killed (SIGTERM, then SIGKILL after `killGraceMs`) and is reported as failed
- * with the reason and its last output lines. `0` or unset means no limit.
+ * a file that runs longer than `timeoutMs`, or prints nothing for `idleTimeoutMs` while its
+ * processes use (almost) no CPU, has its whole group killed (SIGTERM, then SIGKILL after `killGraceMs`) and is reported as failed
+ * with the reason and its last output lines. `0` or unset means no limit. When the idle limit
+ * passes, the CPU the group used since the timer was armed decides: enough (see
+ * `isBusyDelta`) and the limit starts over, so a long file that prints only at the end isn't
+ * killed; a file that spins the CPU forever is caught by `timeoutMs`. The baseline can predate the
+ * last output by up to a tenth of the idle limit, so a file that hangs right after a burst of work
+ * can take up to about twice the idle limit to be killed.
  *
  * With `heartbeat`, the child also loads core/heartbeat-reporter.mjs, which writes to an
  * extra pipe while tests make progress. That counts as output for the idle limit, so a
  * file whose reporters print nothing until the end (coverage runs) isn't taken for idle.
  *
- * @param {SpawnBaseOptions & { vitestArgs?: string[], streamOutput?: boolean, excludePaths?: string[], extraEnv?: NodeJS.ProcessEnv, timeoutMs?: number, idleTimeoutMs?: number, killGraceMs?: number, heartbeat?: boolean }} opts
+ * @param {SpawnBaseOptions & { vitestArgs?: string[], streamOutput?: boolean, excludePaths?: string[], extraEnv?: NodeJS.ProcessEnv, timeoutMs?: number, idleTimeoutMs?: number, killGraceMs?: number, heartbeat?: boolean, cpuSampler?: (pgid: number) => number|undefined }} opts
  * @returns {Promise<SingleFileResult>}
  * @example
  * const result = await runSingleFile('src/tests/foo.test.vitest.mjs', {
@@ -29,6 +34,7 @@ export function runSingleFile(filePath: string, opts: SpawnBaseOptions & {
     idleTimeoutMs?: number;
     killGraceMs?: number;
     heartbeat?: boolean;
+    cpuSampler?: (pgid: number) => number | undefined;
 }): Promise<SingleFileResult>;
 /**
  * Run Vitest directly (all files in one process) with inherited stdio.

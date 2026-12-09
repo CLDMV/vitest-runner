@@ -62,6 +62,27 @@ export function killChildProcessGroups(signal?: NodeJS.Signals): number;
  */
 export function liveChildCount(): number;
 /**
+ * CPU time used so far by every process in a process group, in ms: user + system time of each
+ * member plus that of the children it has already reaped (so a worker that exited and was waited
+ * for still counts). Read from `/proc/<pid>/stat` on Linux; processes that exit mid-scan are skipped.
+ *
+ * @param {number} pgid - Process group id (a file's child pid, as it is spawned detached).
+ * @param {string} [procRoot="/proc"] - Where the proc filesystem is mounted (a parameter for tests).
+ * @param {string} [platform=process.platform] - Only "linux" has the /proc layout read here (a parameter for tests).
+ * @returns {number|undefined} `undefined` off Linux (macOS has process groups but no /proc, Windows neither), when `procRoot` can't be read, or when no process is in the group.
+ */
+export function readProcessGroupCpuMs(pgid: number, procRoot?: string, platform?: string): number | undefined;
+/**
+ * Whether the CPU a file's process group used since `baselineMs` counts as making progress: at least
+ * {@link IDLE_BUSY_CPU_FRACTION} of the idle limit, and at least {@link IDLE_BUSY_CPU_MIN_MS}.
+ *
+ * @param {number|undefined} baselineMs - Earlier {@link readProcessGroupCpuMs} sample.
+ * @param {number|undefined} nowMs - Current sample.
+ * @param {number} idleTimeoutMs
+ * @returns {boolean} `false` when either sample is missing, so the file is treated as idle.
+ */
+export function isBusyDelta(baselineMs: number | undefined, nowMs: number | undefined, idleTimeoutMs: number): boolean;
+/**
  * The last `count` non-empty lines of `text`.
  *
  * @param {string} text
@@ -69,39 +90,14 @@ export function liveChildCount(): number;
  * @returns {string}
  */
 export function tailLines(text: string, count?: number): string;
-/**
- *
- *	@Project: @cldmv/vitest-runner
- *	@Filename: /src/core/watchdog.mjs
- *	@Date: 2026-11-22T21:39:47-08:00 (1795412387)
- *	@Author: Nate Corcoran <CLDMV>
- *	@Email: <Shinrai@users.noreply.github.com>
- *	-----
- *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-22T21:43:35-08:00 (1795412615)
- *	-----
- *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
- *
- */
-/**
- * @fileoverview Per-file watchdog limits and the process groups they kill.
- *
- * Every test file runs in its own child process, started in its own process group
- * (POSIX) so that a kill reaches vitest's workers and anything a test started (a
- * browser, a server) along with it. A file is killed when it runs longer than its
- * time limit, or goes longer than its idle limit without printing anything. The
- * runner then reports it as failed and carries on with the rest of the run.
- *
- * Because the children are no longer in the terminal's process group, Ctrl-C does not
- * reach them on its own: the runner kills every live group on SIGINT/SIGTERM and on exit
- * ({@link killChildProcessGroups}).
- *
- * @module vitest-runner/src/core/watchdog
- */
 /** Default limit on how long one file may run: 30 minutes. */
 export const DEFAULT_FILE_TIMEOUT_MS: number;
 /** Default limit on how long one file may go without printing anything: 10 minutes. */
 export const DEFAULT_FILE_IDLE_TIMEOUT_MS: number;
+/** Fraction of the idle limit a file's process group must spend on CPU to count as busy. */
+export const IDLE_BUSY_CPU_FRACTION: 0.02;
+/** Floor, in ms of CPU, for the busy threshold, so a tiny idle limit doesn't count a stray tick as work. */
+export const IDLE_BUSY_CPU_MIN_MS: 500;
 /** Env var for the per-file time limit, in seconds (`0` = no limit). */
 export const FILE_TIMEOUT_ENV: "VITEST_FILE_TIMEOUT";
 /** Env var for the per-file idle limit, in seconds (`0` = no limit). */
