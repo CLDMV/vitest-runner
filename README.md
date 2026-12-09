@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v1.11.6 (December 2026)
+### Latest: v1.11.7 (December 2026)
 
-- **`--help` no longer runs the whole suite** — a repo's `tests/run-vitest.mjs` harness forwards its flags to `run()` as `vitestArgs`, so `--help` used to reach every vitest invocation and the full suite ran. `run()` now prints the runner help and returns `0` when `vitestArgs` holds `--help` or `-h` (with `json`, `{ exitCode: 0, help: true }`), without discovering or running any file ([#179](https://github.com/CLDMV/vitest-runner/pull/179)).
-- [View full v1.11.6 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md)
+- **Maintenance release, no runtime changes** — dev tooling moves to `@cldmv/fix-headers` 2.6.4 and `@cldmv/configs` 1.7.0, `mark-implemented-dev.yml` joins the workflow set ([#185](https://github.com/CLDMV/vitest-runner/pull/185)), and `cla.yml` gains the fork-safe CLA check from CLDMV/.github v4.52.0 ([#187](https://github.com/CLDMV/vitest-runner/pull/187)).
+- [View full v1.11.7 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md)
 
 ### Recent Releases
 
+- **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
 - **v1.11.5** (November 2026) — `dist/index.cjs` synced with the package-layout template's shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.5.md))
 - **v1.11.4** (November 2026) — `@cldmv/lib-process` 0.1.1 frees a lock the moment `release()` returns; dev tools bumped, behaviour unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.4.md))
 - **v1.11.3** (November 2026) — `dist/index.cjs` is the generic CLDMV CommonJS shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.3.md))
-- **v1.11.2** (November 2026) — `ci.yml` cancels superseded runs on `next` and `hotfixes` (the CLDMV/.github v4.46.0 concurrency block); no runtime changes ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.2.md))
 
 📚 For complete release notes, see the [docs/changelog/](https://github.com/CLDMV/vitest-runner/tree/master/docs/changelog/) folder.
 
