@@ -14,17 +14,18 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v1.11.6 (December 2026)
+### Latest: v1.11.7 (December 2026)
 
-- **`--help` no longer runs the whole suite** — a repo's `tests/run-vitest.mjs` harness forwards its flags to `run()` as `vitestArgs`, so `--help` used to reach every vitest invocation and the full suite ran. `run()` now prints the runner help and returns `0` when `vitestArgs` holds `--help` or `-h` (with `json`, `{ exitCode: 0, help: true }`), without discovering or running any file ([#179](https://github.com/CLDMV/vitest-runner/pull/179)).
-- [View full v1.11.6 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md)
+- **The idle watchdog no longer kills busy files** — vitest prints a file's results only when the file finishes, so a long file under a busy parallel run could pass the 10-minute idle limit and be killed while healthy. On Linux a file now counts as idle only when it prints nothing and its processes use almost no CPU; a hung file is still killed, and a runaway one is stopped by the per-file time limit. `perFileTimeoutOverrides` that only raised the idle limit for busy files can go ([#191](https://github.com/CLDMV/vitest-runner/pull/191), fixes [#183](https://github.com/CLDMV/vitest-runner/issues/183)).
+- **Also:** a flaky watchdog test fixed ([#190](https://github.com/CLDMV/vitest-runner/pull/190)), dev tooling on `@cldmv/fix-headers` 2.6.4 and `@cldmv/configs` 1.7.0, and the `mark-implemented-dev.yml` and fork-safe `cla.yml` workflows from CLDMV/.github v4.
+- [View full v1.11.7 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md)
 
 ### Recent Releases
 
+- **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
 - **v1.11.5** (November 2026) — `dist/index.cjs` synced with the package-layout template's shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.5.md))
 - **v1.11.4** (November 2026) — `@cldmv/lib-process` 0.1.1 frees a lock the moment `release()` returns; dev tools bumped, behaviour unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.4.md))
 - **v1.11.3** (November 2026) — `dist/index.cjs` is the generic CLDMV CommonJS shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.3.md))
-- **v1.11.2** (November 2026) — `ci.yml` cancels superseded runs on `next` and `hotfixes` (the CLDMV/.github v4.46.0 concurrency block); no runtime changes ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.2.md))
 
 📚 For complete release notes, see the [docs/changelog/](https://github.com/CLDMV/vitest-runner/tree/master/docs/changelog/) folder.
 
@@ -103,32 +104,32 @@ vitest-runner [OPTIONS] [PATTERNS...]
 
 ### Runner flags
 
-| Flag                       | Description                                                                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--test-list <file>`       | Run only the files listed in a JSON array file instead of scanning                                                                               |
-| `--file-pattern <regex>`   | Override the file discovery regex (default: `\.test\.vitest\.(?:js\|mjs\|cjs)$`)                                                                 |
-| `--workers <n>`            | Number of parallel workers (default: `4` or `VITEST_WORKERS`)                                                                                    |
-| `--solo-pattern <pat>`     | Run files matching this path substring solo (one at a time) before the worker pool; repeatable                                                   |
-| `--exclude <glob>`         | Directory / file glob, relative to `cwd`, that discovery never enters (e.g. `tmp/**`); repeatable                                                |
-| `--no-error-details`       | Hide inline error blocks — show only counts in the summary                                                                                       |
-| `--coverage-quiet`         | Implies `--coverage`; suppress per-file output and show only a live progress bar and final summaries                                             |
-| `--log-file <path>`        | Write a clean (ANSI-stripped) copy of all output to this file. Defaults to `coverage/coverage-run.log` when `--coverage-quiet` is active         |
-| `--suppress-file-output`   | Suppress per-file runner output blocks in any mode                                                                                               |
-| `--suppress-passing-files` | Hide the `PASSED TEST FILES` section in the final summary                                                                                        |
-| `--no-top-summary`         | Hide `TOP MEMORY USERS` and `TOP DURATION` summary sections                                                                                      |
-| `--json`                   | Print a JSON run report (no runner text output)                                                                                                  |
-| `--blobs-dir <path>`       | Directory for per-file coverage blobs (default: `.vitest-coverage-blobs`, relative to `cwd`)                                                     |
-| `--no-merge-reports`       | Produce the coverage blobs but skip the merge and summary, leaving them in `--blobs-dir` for an external merge step                              |
-| `--no-coverage-index`      | Don't write `coverage-index.json` after a coverage run; see [Coverage index](#coverage-index)                                                    |
-| `--merge-batch-size <n>`   | Merge coverage blobs in batches of `n` when there are more than `n` (default: `50` or `VITEST_MERGE_BATCH_SIZE`; `0` = one merge)                |
-| `--merge-heap-mb <mb>`     | Heap ceiling for the coverage merge only (default: `VITEST_MERGE_HEAP_MB`, else `VITEST_HEAP_MB`)                                                |
-| `--file-timeout <s>`       | Kill a test file's processes and fail it after `s` seconds (default: `1800` or `VITEST_FILE_TIMEOUT`; `0` = no limit); see [Watchdog](#watchdog) |
-| `--file-idle-timeout <s>`  | Kill and fail a file that prints nothing for `s` seconds (default: `600` or `VITEST_FILE_IDLE_TIMEOUT`; `0` = no limit)                          |
-| `--keep-tmp`               | Keep this run's scratch directory instead of removing it on completion                                                                           |
-| `--isolate`                | Run the suite in its own PID namespace (Linux; see [Isolation](#isolation-pid-namespace))                                                        |
-| `--isolate=force`          | The same, even when already in a PID namespace                                                                                                   |
-| `--scratch-dir <path>`     | Per-run scratch root, relative to `cwd` (default: `tmp/vitest-runner`)                                                                           |
-| `--help`, `-h`             | Print this help and exit                                                                                                                         |
+| Flag                       | Description                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--test-list <file>`       | Run only the files listed in a JSON array file instead of scanning                                                                                            |
+| `--file-pattern <regex>`   | Override the file discovery regex (default: `\.test\.vitest\.(?:js\|mjs\|cjs)$`)                                                                              |
+| `--workers <n>`            | Number of parallel workers (default: `4` or `VITEST_WORKERS`)                                                                                                 |
+| `--solo-pattern <pat>`     | Run files matching this path substring solo (one at a time) before the worker pool; repeatable                                                                |
+| `--exclude <glob>`         | Directory / file glob, relative to `cwd`, that discovery never enters (e.g. `tmp/**`); repeatable                                                             |
+| `--no-error-details`       | Hide inline error blocks — show only counts in the summary                                                                                                    |
+| `--coverage-quiet`         | Implies `--coverage`; suppress per-file output and show only a live progress bar and final summaries                                                          |
+| `--log-file <path>`        | Write a clean (ANSI-stripped) copy of all output to this file. Defaults to `coverage/coverage-run.log` when `--coverage-quiet` is active                      |
+| `--suppress-file-output`   | Suppress per-file runner output blocks in any mode                                                                                                            |
+| `--suppress-passing-files` | Hide the `PASSED TEST FILES` section in the final summary                                                                                                     |
+| `--no-top-summary`         | Hide `TOP MEMORY USERS` and `TOP DURATION` summary sections                                                                                                   |
+| `--json`                   | Print a JSON run report (no runner text output)                                                                                                               |
+| `--blobs-dir <path>`       | Directory for per-file coverage blobs (default: `.vitest-coverage-blobs`, relative to `cwd`)                                                                  |
+| `--no-merge-reports`       | Produce the coverage blobs but skip the merge and summary, leaving them in `--blobs-dir` for an external merge step                                           |
+| `--no-coverage-index`      | Don't write `coverage-index.json` after a coverage run; see [Coverage index](#coverage-index)                                                                 |
+| `--merge-batch-size <n>`   | Merge coverage blobs in batches of `n` when there are more than `n` (default: `50` or `VITEST_MERGE_BATCH_SIZE`; `0` = one merge)                             |
+| `--merge-heap-mb <mb>`     | Heap ceiling for the coverage merge only (default: `VITEST_MERGE_HEAP_MB`, else `VITEST_HEAP_MB`)                                                             |
+| `--file-timeout <s>`       | Kill a test file's processes and fail it after `s` seconds (default: `1800` or `VITEST_FILE_TIMEOUT`; `0` = no limit); see [Watchdog](#watchdog)              |
+| `--file-idle-timeout <s>`  | Kill and fail a file that prints nothing for `s` seconds and whose processes use almost no CPU (default: `600` or `VITEST_FILE_IDLE_TIMEOUT`; `0` = no limit) |
+| `--keep-tmp`               | Keep this run's scratch directory instead of removing it on completion                                                                                        |
+| `--isolate`                | Run the suite in its own PID namespace (Linux; see [Isolation](#isolation-pid-namespace))                                                                     |
+| `--isolate=force`          | The same, even when already in a PID namespace                                                                                                                |
+| `--scratch-dir <path>`     | Per-run scratch root, relative to `cwd` (default: `tmp/vitest-runner`)                                                                                        |
+| `--help`, `-h`             | Print this help and exit                                                                                                                                      |
 
 ### Test patterns
 
@@ -276,7 +277,7 @@ process.exit(code);
 | `earlyRunPatterns`        | `string[]`                 | `[]`                               | Path substrings — matching files run solo (one at a time) before the parallel worker pool starts                                                                                                                                                                                                                                                              |
 | `perFileHeapOverrides`    | `PerFileHeapOverride[]`    | `[]`                               | Per-file minimum heap ceilings; the maximum of this and `maxOldSpaceMb` wins                                                                                                                                                                                                                                                                                  |
 | `fileTimeoutMs`           | `number`                   | `1800000`                          | Longest one file may run before its process group is killed and the file reported as failed (overrides `VITEST_FILE_TIMEOUT`). `0` = no limit. See [Watchdog](#watchdog)                                                                                                                                                                                      |
-| `fileIdleTimeoutMs`       | `number`                   | `600000`                           | Longest one file may go without printing anything before it is killed the same way (overrides `VITEST_FILE_IDLE_TIMEOUT`). `0` = no limit                                                                                                                                                                                                                     |
+| `fileIdleTimeoutMs`       | `number`                   | `600000`                           | Longest one file may go without printing anything and without its processes using CPU before it is killed the same way (overrides `VITEST_FILE_IDLE_TIMEOUT`). `0` = no limit                                                                                                                                                                                 |
 | `perFileTimeoutOverrides` | `PerFileTimeoutOverride[]` | `[]`                               | Limits for known slow files, `{ pattern, timeoutMs?, idleTimeoutMs? }`; the first matching path substring wins and replaces the limits it sets                                                                                                                                                                                                                |
 | `conditions`              | `string[]`                 | `[]`                               | Additional `--conditions` Node flags forwarded to children                                                                                                                                                                                                                                                                                                    |
 | `nodeEnv`                 | `string`                   | `'development'`                    | Value written to `NODE_ENV` in child processes                                                                                                                                                                                                                                                                                                                |
@@ -357,7 +358,7 @@ CLI flags: `--scratch-dir <path>` and `--keep-tmp` (see [Runner flags](#runner-f
 
 ### Watchdog
 
-A test that never settles used to hold the whole run forever. Now every file has two limits: how long it may run (`fileTimeoutMs`, default 30 minutes) and how long it may go without printing anything (`fileIdleTimeoutMs`, default 10 minutes). When either is hit, the runner kills the file's whole process group (SIGTERM, then SIGKILL 5 seconds later), reports the file as failed with the reason and its last 20 lines of output, and carries on with the rest of the run. In the JSON report the file's result has a `timedOut` field with the reason.
+A test that never settles used to hold the whole run forever. Now every file has two limits: how long it may run (`fileTimeoutMs`, default 30 minutes) and how long it may go without printing anything while its processes sit idle (`fileIdleTimeoutMs`, default 10 minutes). When either is hit, the runner kills the file's whole process group (SIGTERM, then SIGKILL 5 seconds later), reports the file as failed with the reason and its last 20 lines of output, and carries on with the rest of the run. In the JSON report the file's result has a `timedOut` field with the reason.
 
 ```js
 await run({
@@ -367,7 +368,7 @@ await run({
 ```
 
 - `0` turns a limit off. The CLI takes seconds: `--file-timeout 900 --file-idle-timeout 0`, or `VITEST_FILE_TIMEOUT` / `VITEST_FILE_IDLE_TIMEOUT`.
-- Vitest's default reporter can print little while a long test runs. In coverage runs, where it prints nothing until the file ends, the runner adds a small reporter that reports test progress on a side pipe, and that progress counts as output. A single test that legitimately runs for more than 10 minutes still needs a higher idle limit or an override.
+- Vitest's default reporter can print little while a long test runs. In coverage runs, where it prints nothing until the file ends, the runner adds a small reporter that reports test progress on a side pipe, and that progress counts as output. A single test that legitimately runs for more than 10 minutes still needs a higher idle limit or an override, unless it is working: vitest prints a file's results only when the file completes, so a file counts as idle only when it prints nothing and its process group (the file's process and every worker it started) used almost no CPU over the idle limit. "Almost none" is under 2% of the idle limit, at least 0.5 s (12 s of CPU per 10 minutes by default). A file that is busy keeps running; a hung one, waiting on a promise that never resolves or a deadlocked socket, is killed as before. A file that spins the CPU forever, or hangs while still using a little CPU (a polling loop, a `setInterval` that never stops), runs to the time limit rather than the idle limit, and with the time limit set to `0` nothing stops it. CPU used by processes that start their own process group, such as a browser launched by Puppeteer or Playwright, is not counted. The CPU baseline can predate a file's last output by up to a tenth of the idle limit, so a file that hangs right after a burst of work can take up to about twice the idle limit to be killed. CPU use is read from `/proc`, so on platforms without it (macOS, Windows) the idle limit works as plain "printed nothing".
 - Each file runs in its own process group so the kill also reaches vitest's workers and anything a test started, such as a browser. A process that moves itself out of the group (a new session) isn't reached. The runner reports the file anyway once its output pipes stay open past the grace period.
 - Because the files no longer share the terminal's process group, the runner kills their groups itself on SIGINT, SIGTERM and exit, with or without `keepTmp`. `killChildProcessGroups()` does the same from your own code.
 - On Windows there are no process groups, so a timeout kills the file's own process only.

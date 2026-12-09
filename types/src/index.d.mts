@@ -134,7 +134,7 @@ export type RunOptions = {
      */
     fileTimeoutMs?: number;
     /**
-     * - Longest one test file may go without printing anything before it is killed the same way. Defaults to `VITEST_FILE_IDLE_TIMEOUT` (seconds) or 10 minutes; `0` = no limit.
+     * - Longest one test file may go without printing anything, while its processes use almost no CPU, before it is killed the same way. Defaults to `VITEST_FILE_IDLE_TIMEOUT` (seconds) or 10 minutes; `0` = no limit.
      */
     fileIdleTimeoutMs?: number;
     /**

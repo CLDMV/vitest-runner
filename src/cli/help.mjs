@@ -57,6 +57,7 @@ ${chalk.bold("SPECIAL FLAGS:")}
   --file-timeout <s>      Kill a test file's processes and fail it after s seconds
                          (default: 1800 or VITEST_FILE_TIMEOUT; 0 = no limit)
   --file-idle-timeout <s> Kill and fail a file that prints nothing for s seconds
+                         while its processes use almost no CPU
                          (default: 600 or VITEST_FILE_IDLE_TIMEOUT; 0 = no limit)
   --keep-tmp              Keep this run's scratch directory instead of removing it on completion
   --scratch-dir <path>    Per-run scratch root, relative to cwd (default: tmp/vitest-runner)
