@@ -16,7 +16,8 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ### Latest: v1.11.7 (December 2026)
 
-- **Maintenance release, no runtime changes** — dev tooling moves to `@cldmv/fix-headers` 2.6.4 and `@cldmv/configs` 1.7.0, `mark-implemented-dev.yml` joins the workflow set ([#185](https://github.com/CLDMV/vitest-runner/pull/185)), and `cla.yml` gains the fork-safe CLA check from CLDMV/.github v4.52.0 ([#187](https://github.com/CLDMV/vitest-runner/pull/187)).
+- **The idle watchdog no longer kills busy files** — vitest prints a file's results only when the file finishes, so a long file under a busy parallel run could pass the 10-minute idle limit and be killed while healthy. On Linux a file now counts as idle only when it prints nothing and its processes use almost no CPU; a hung file is still killed, and a runaway one is stopped by the per-file time limit. `perFileTimeoutOverrides` that only raised the idle limit for busy files can go ([#191](https://github.com/CLDMV/vitest-runner/pull/191), fixes [#183](https://github.com/CLDMV/vitest-runner/issues/183)).
+- **Also:** a flaky watchdog test fixed ([#190](https://github.com/CLDMV/vitest-runner/pull/190)), dev tooling on `@cldmv/fix-headers` 2.6.4 and `@cldmv/configs` 1.7.0, and the `mark-implemented-dev.yml` and fork-safe `cla.yml` workflows from CLDMV/.github v4.
 - [View full v1.11.7 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md)
 
 ### Recent Releases
