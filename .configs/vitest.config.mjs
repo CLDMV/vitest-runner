@@ -43,7 +43,8 @@ export default defineConfig(({ mode }) =>
 					// which tests/core/fs-cache.test.vitest.mjs calls in-process.
 					// src/core/merge-batches-helper.mjs likewise only runs as its own process; its
 					// logic lives in merge-batches.mjs, tested in-process by merge-batches tests.
-					exclude: ["src/bin/**", "src/core/fs-cache-helper.mjs", "src/core/merge-batches-helper.mjs"],
+					// src/core/blob-trim-helper.mjs is the same: its logic is blob-trim.mjs.
+					exclude: ["src/bin/**", "src/core/fs-cache-helper.mjs", "src/core/merge-batches-helper.mjs", "src/core/blob-trim-helper.mjs"],
 					reporter: ["text", "json", "json-summary"]
 				},
 				// Integration tests spawn child processes and can be slow
