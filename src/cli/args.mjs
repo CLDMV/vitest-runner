@@ -31,6 +31,8 @@
  * @property {string|undefined} blobsDir - Directory for per-file coverage blobs (`--blobs-dir`); defaults to `<cwd>/.vitest-coverage-blobs`.
  * @property {boolean} mergeReports - `false` when `--no-merge-reports` was passed; leaves blobs in `blobsDir` without merging.
  * @property {boolean} coverageIndex - `false` when `--no-coverage-index` was passed; skips writing `coverage-index.json`.
+ * @property {string|undefined} coverageIndexGranularity - Granularity of `coverage-index.json` (`--coverage-index-granularity <function|file>`), or undefined.
+ * @property {string|undefined} coverageIndexPaths - How `coverage-index.json` stores test paths (`--coverage-index-paths <full|table>`), or undefined.
  * @property {number|undefined} mergeHeapMb - Heap ceiling in MB for the coverage merge only (`--merge-heap-mb <mb>`), or undefined.
  * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined.
  * @property {number|undefined} fileTimeout - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
@@ -62,6 +64,8 @@ const RUNNER_FLAGS = new Set([
 	"--merge-batch-size",
 	"--merge-heap-mb",
 	"--no-coverage-index",
+	"--coverage-index-granularity",
+	"--coverage-index-paths",
 	"--file-timeout",
 	"--file-idle-timeout",
 	"--workers",
@@ -106,6 +110,8 @@ export function parseArguments(args) {
 	let mergeBatchSize;
 	let mergeHeapMb;
 	let coverageIndex = true;
+	let coverageIndexGranularity;
+	let coverageIndexPaths;
 	let fileTimeout;
 	let fileIdleTimeout;
 	let workers;
@@ -146,6 +152,14 @@ export function parseArguments(args) {
 			mergeReports = false;
 		} else if (arg === "--no-coverage-index") {
 			coverageIndex = false;
+		} else if (arg === "--coverage-index-granularity") {
+			coverageIndexGranularity = args[++i];
+		} else if (arg.startsWith("--coverage-index-granularity=")) {
+			coverageIndexGranularity = arg.slice("--coverage-index-granularity=".length);
+		} else if (arg === "--coverage-index-paths") {
+			coverageIndexPaths = args[++i];
+		} else if (arg.startsWith("--coverage-index-paths=")) {
+			coverageIndexPaths = arg.slice("--coverage-index-paths=".length);
 		} else if (arg === "--merge-heap-mb") {
 			mergeHeapMb = parseInt(args[++i], 10);
 		} else if (arg.startsWith("--merge-heap-mb=")) {
@@ -216,6 +230,8 @@ export function parseArguments(args) {
 		mergeBatchSize,
 		mergeHeapMb,
 		coverageIndex,
+		coverageIndexGranularity,
+		coverageIndexPaths,
 		fileTimeout,
 		fileIdleTimeout,
 		help,

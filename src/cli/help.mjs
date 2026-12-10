@@ -50,6 +50,11 @@ ${chalk.bold("SPECIAL FLAGS:")}
   --blobs-dir <path>      Directory for per-file coverage blobs (default: .vitest-coverage-blobs)
   --no-merge-reports      Leave coverage blobs in --blobs-dir without merging (for an external merge)
   --no-coverage-index     Don't write coverage-index.json (which tests reach which source functions)
+  --coverage-index-granularity <function|file>
+                         coverage-index.json per source function (default) or one list per source file
+  --coverage-index-paths <full|table>
+                         Test paths in coverage-index.json: table (default; each path once, lists hold
+                         indexes) or full (every path inline; the original, much larger layout)
   --merge-batch-size <n>  Merge coverage blobs in batches of n when there are more than n,
                          keeping the merge's memory bounded (default: 50; 0 = one merge)
   --merge-heap-mb <mb>    Heap limit for the coverage merge only (default: VITEST_MERGE_HEAP_MB,

@@ -23,18 +23,21 @@
  *
  * ```json
  * {
- *   "version": 1,
+ *   "version": 2,
  *   "commit": "<sha or null>",
+ *   "granularity": "function",
+ *   "paths": "table",
+ *   "tests": ["tests/run-snapshot-edges.test.vitest.mjs"],
  *   "files": {
  *     "src/lib/run-snapshot.mjs": {
- *       "takeSnapshot": ["tests/run-snapshot-edges.test.vitest.mjs"],
+ *       "takeSnapshot": [0],
  *       "copyOnWrite": []
  *     }
  *   }
  * }
  * ```
  *
- * A function lists a test file when its call count in that file's blob is above
+ * A function lists a test (by index into `tests`) when its call count in that file's blob is above
  * zero. Only the coverage map's functions (`fnMap`) are indexed, so module
  * top-level code never counts: loading a package runs every module's top level,
  * which would list every test against every file. Every function in the map is
@@ -48,6 +51,17 @@
  *
  * A caller that merges the blobs itself (`mergeReports: false` plus its own
  * `runMergeReports`) writes the index with {@link writeCoverageIndexFromBlobs}.
+ *
+ * The example above is the default, `function` + `table`. Two options pick the shape:
+ *
+ * - granularity: `function` (per source file, per function; the default) or `file` (per source file, one list: the union over its functions, `[]` when none).
+ * - paths: `table` (the default: a sorted top-level `tests` array holds each test path once and the lists hold ascending indexes into it) or `full` (each path written inline, which repeats every path under every function and gets very large).
+ *
+ * The index records both as `granularity` and `paths` after `commit`. `function` + `full` is
+ * version 1; every other combination is version 2, so a reader that checks `version === 1`
+ * refuses an index whose lists hold indexes (or a different shape) instead of misreading it.
+ * `function` + `full` is written pretty-printed, the others as compact JSON, since their
+ * size is the point. {@link readCoverageIndex} and {@link coverageIndexTests} read all four.
  */
 
 import { execFile } from "node:child_process";
@@ -59,8 +73,38 @@ import { findVitestPackage, loadBlobLibraries } from "./merge-batches.mjs";
 /** File name of the index inside the coverage reports directory. */
 export const COVERAGE_INDEX_FILENAME = "coverage-index.json";
 
-/** Version of the index layout. Raised when the layout changes incompatibly. */
+/** Version of the `function` + `full` combination (today's original layout). */
 export const COVERAGE_INDEX_VERSION = 1;
+
+/** Version of every other granularity/paths combination, whose lists or shape an old `version === 1` reader would misread. */
+export const COVERAGE_INDEX_VERSION_2 = 2;
+
+/** The granularities the index can be written in. */
+export const COVERAGE_INDEX_GRANULARITIES = Object.freeze(["function", "file"]);
+
+/** The ways the index can store test paths. */
+export const COVERAGE_INDEX_PATHS = Object.freeze(["full", "table"]);
+
+/** Default granularity. */
+export const DEFAULT_COVERAGE_INDEX_GRANULARITY = "function";
+
+/** Default paths mode. */
+export const DEFAULT_COVERAGE_INDEX_PATHS = "table";
+
+/**
+ * Throws when `granularity` or `paths` isn't a valid value (see {@link COVERAGE_INDEX_GRANULARITIES}, {@link COVERAGE_INDEX_PATHS}).
+ * @param {unknown} granularity
+ * @param {unknown} paths
+ * @returns {void}
+ */
+export function assertCoverageIndexOptions(granularity, paths) {
+	if (!COVERAGE_INDEX_GRANULARITIES.includes(/** @type {any} */ (granularity)))
+		throw new TypeError(
+			`Unknown coverage index granularity ${JSON.stringify(granularity)}; expected one of: ${COVERAGE_INDEX_GRANULARITIES.join(", ")}`
+		);
+	if (!COVERAGE_INDEX_PATHS.includes(/** @type {any} */ (paths)))
+		throw new TypeError(`Unknown coverage index paths ${JSON.stringify(paths)}; expected one of: ${COVERAGE_INDEX_PATHS.join(", ")}`);
+}
 
 /**
  * Path relative to `cwd`, with forward slashes.
@@ -176,18 +220,49 @@ export class CoverageIndexBuilder {
 	/**
 	 * The index, with source files sorted and each function's test files sorted.
 	 * @param {string|null} commit
-	 * @returns {{ version: number, commit: string|null, files: Record<string, Record<string, string[]>> }}
+	 * @param {{ granularity?: string, paths?: string }} [options] - Default `function` + `table`.
+	 * @returns {{ version: number, commit: string|null, granularity: string, paths: string, tests?: string[], files: Record<string, any> }}
 	 */
-	toJSON(commit) {
-		/** @type {Record<string, Record<string, string[]>>} */
-		const files = {};
-		for (const source of [...this.#files.keys()].sort()) {
-			/** @type {Record<string, string[]>} */
-			const functions = {};
-			for (const [key, tests] of /** @type {Map<string, Set<string>>} */ (this.#files.get(source))) functions[key] = [...tests].sort();
-			files[source] = functions;
+	toJSON(commit, { granularity = DEFAULT_COVERAGE_INDEX_GRANULARITY, paths = DEFAULT_COVERAGE_INDEX_PATHS } = {}) {
+		assertCoverageIndexOptions(granularity, paths);
+		const sources = [...this.#files.keys()].sort();
+		/** @param {string} source */
+		const functionsOf = (source) => /** @type {Map<string, Set<string>>} */ (this.#files.get(source));
+
+		/** @type {(tests: Iterable<string>) => any[]} */
+		let list = (tests) => [...tests].sort();
+		let table;
+		if (paths === "table") {
+			const used = new Set();
+			for (const functions of this.#files.values()) for (const tests of functions.values()) for (const test of tests) used.add(test);
+			table = [...used].sort();
+			const position = new Map(table.map((test, i) => [test, i]));
+			list = (tests) => [...tests].map((test) => /** @type {number} */ (position.get(test))).sort((a, b) => a - b);
 		}
-		return { version: COVERAGE_INDEX_VERSION, commit, files };
+
+		/** @type {Record<string, any>} */
+		const files = {};
+		for (const source of sources) {
+			if (granularity === "function") {
+				/** @type {Record<string, any[]>} */
+				const byFunction = {};
+				for (const [key, tests] of functionsOf(source)) byFunction[key] = list(tests);
+				files[source] = byFunction;
+			} else {
+				const reached = new Set();
+				for (const tests of functionsOf(source).values()) for (const test of tests) reached.add(test);
+				files[source] = list(reached);
+			}
+		}
+		const legacy = granularity === "function" && paths === "full";
+		return {
+			version: legacy ? COVERAGE_INDEX_VERSION : COVERAGE_INDEX_VERSION_2,
+			commit,
+			granularity,
+			paths,
+			...(table && { tests: table }),
+			files
+		};
 	}
 }
 
@@ -216,9 +291,20 @@ export function resolveCommit(cwd, env = process.env) {
  * @param {string} opts.outputDir - Coverage reports directory; created when missing.
  * @param {{ parse: Function }} opts.flatted - vitest's `flatted`, to read the blobs.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
- * @returns {Promise<{ path: string, files: number, testFiles: number }>} `testFiles` counts distinct test files.
+ * @param {"function"|"file"} [opts.granularity="function"] - Per function, or one list per source file.
+ * @param {"full"|"table"} [opts.paths="table"] - Test paths inline, or a `tests` table plus indexes. `function` + `full` is written pretty-printed, the other combinations as compact JSON. An unknown value throws before any blob is read.
+ * @returns {Promise<{ path: string, files: number, testFiles: number, granularity: string, paths: string }>} `testFiles` counts distinct test files.
  */
-export async function writeCoverageIndex({ entries, cwd, outputDir, flatted, commit }) {
+export async function writeCoverageIndex({
+	entries,
+	cwd,
+	outputDir,
+	flatted,
+	commit,
+	granularity = DEFAULT_COVERAGE_INDEX_GRANULARITY,
+	paths = DEFAULT_COVERAGE_INDEX_PATHS
+}) {
+	assertCoverageIndexOptions(granularity, paths);
 	const builder = new CoverageIndexBuilder(cwd);
 	const seen = new Set();
 	for (const { blob, testFile } of entries) {
@@ -234,11 +320,13 @@ export async function writeCoverageIndex({ entries, cwd, outputDir, flatted, com
 		builder.add(tests, parsed[3]);
 		for (const test of tests) seen.add(toProjectPath(cwd, test));
 	}
-	const index = builder.toJSON(commit === undefined ? await resolveCommit(cwd) : commit);
+	const index = builder.toJSON(commit === undefined ? await resolveCommit(cwd) : commit, { granularity, paths });
 	await fs.mkdir(outputDir, { recursive: true });
 	const outPath = path.join(outputDir, COVERAGE_INDEX_FILENAME);
-	await fs.writeFile(outPath, `${JSON.stringify(index, null, "\t")}\n`, "utf-8");
-	return { path: outPath, files: Object.keys(index.files).length, testFiles: seen.size };
+	// Only the legacy combination is pretty-printed; for the others size is the point.
+	const pretty = granularity === "function" && paths === "full";
+	await fs.writeFile(outPath, `${pretty ? JSON.stringify(index, null, "\t") : JSON.stringify(index)}\n`, "utf-8");
+	return { path: outPath, files: Object.keys(index.files).length, testFiles: seen.size, granularity, paths };
 }
 
 /**
@@ -254,12 +342,23 @@ export async function writeCoverageIndex({ entries, cwd, outputDir, flatted, com
  * @param {string} [opts.outputDir] - Coverage reports directory; defaults to `<cwd>/coverage`.
  * @param {string} [opts.vitestBin] - The vitest binary whose `flatted` reads the blobs; defaults to the one installed for `cwd`.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
- * @returns {Promise<{ path: string, files: number, testFiles: number }>}
+ * @param {"function"|"file"} [opts.granularity="function"] - See {@link writeCoverageIndex}.
+ * @param {"full"|"table"} [opts.paths="table"] - See {@link writeCoverageIndex}.
+ * @returns {Promise<{ path: string, files: number, testFiles: number, granularity: string, paths: string }>}
  * @example
  * await runMergeReports(".coverage-blobs", { cwd, vitestBin, extraCoverageArgs });
  * await writeCoverageIndexFromBlobs({ blobsDir: ".coverage-blobs", cwd });
  */
-export async function writeCoverageIndexFromBlobs({ blobsDir, cwd = process.cwd(), outputDir, vitestBin, commit }) {
+export async function writeCoverageIndexFromBlobs({
+	blobsDir,
+	cwd = process.cwd(),
+	outputDir,
+	vitestBin,
+	commit,
+	granularity = DEFAULT_COVERAGE_INDEX_GRANULARITY,
+	paths = DEFAULT_COVERAGE_INDEX_PATHS
+}) {
+	assertCoverageIndexOptions(granularity, paths);
 	const blobs = [];
 	for (const each of Array.isArray(blobsDir) ? blobsDir : [blobsDir]) {
 		const dir = path.resolve(cwd, each);
@@ -275,6 +374,63 @@ export async function writeCoverageIndexFromBlobs({ blobsDir, cwd = process.cwd(
 		cwd,
 		outputDir: outputDir ? path.resolve(cwd, outputDir) : path.join(cwd, "coverage"),
 		flatted,
-		commit
+		commit,
+		granularity,
+		paths
 	});
+}
+
+/**
+ * Granularity and paths of a parsed index; an index without the fields is `function` + `full`.
+ * @param {any} index
+ * @returns {{ granularity: string, paths: string }}
+ */
+function indexShape(index) {
+	return { granularity: index.granularity ?? "function", paths: index.paths ?? "full" };
+}
+
+/**
+ * Read and validate a `coverage-index.json`, in any granularity/paths combination.
+ * An index without `granularity` / `paths` fields is read as `function` + `full`.
+ *
+ * @param {string} file - Path to the index.
+ * @returns {Promise<any>} The parsed index.
+ */
+export async function readCoverageIndex(file) {
+	const name = path.basename(file);
+	const index = JSON.parse(await fs.readFile(file, "utf-8"));
+	if (!index || typeof index !== "object" || !index.files || typeof index.files !== "object")
+		throw new Error(`${name} is not a coverage index`);
+	const { granularity, paths } = indexShape(index);
+	if (!COVERAGE_INDEX_GRANULARITIES.includes(granularity))
+		throw new Error(`${name} has an unknown granularity ${JSON.stringify(granularity)}`);
+	if (!COVERAGE_INDEX_PATHS.includes(paths)) throw new Error(`${name} has an unknown paths mode ${JSON.stringify(paths)}`);
+	if (paths === "table" && !Array.isArray(index.tests)) throw new Error(`${name} has no tests table`);
+	return index;
+}
+
+/**
+ * The test files that reached a source file, or one of its functions.
+ *
+ * @param {any} index - An index from {@link readCoverageIndex}, in any combination (an index without the fields is `function` + `full`).
+ * @param {string} source - Source file, relative to the project root (`\\` and a leading `./` are normalized).
+ * @param {string} [fn] - A function key (`name` or `name@<line>`). Without it, the union over the whole file.
+ * @returns {string[]|null} Sorted test paths; `null` when the file (or the function) isn't in the index. Throws for `fn` on a `file` granularity index, which has no per-function data.
+ */
+export function coverageIndexTests(index, source, fn) {
+	const { granularity, paths } = indexShape(index);
+	const key = source.replace(/\\/g, "/").replace(/^\.\//, "");
+	if (!Object.hasOwn(index.files, key)) return null;
+	const entry = index.files[key];
+	/** @param {Array<string|number>} list */
+	const resolve = (list) => (paths === "full" ? [...list] : list.map((i) => index.tests[/** @type {number} */ (i)]));
+
+	if (granularity === "file") {
+		if (fn !== undefined) throw new Error("This coverage index has file granularity: it has no per-function data");
+		return resolve(entry).sort();
+	}
+	if (fn !== undefined) return Object.hasOwn(entry, fn) ? resolve(entry[fn]).sort() : null;
+	const all = new Set();
+	for (const list of Object.values(entry)) for (const test of resolve(/** @type {Array<string|number>} */ (list))) all.add(test);
+	return [...all].sort();
 }

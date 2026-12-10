@@ -100,6 +100,8 @@ try {
 		json: args.json,
 		mergeReports: args.mergeReports,
 		coverageIndex: args.coverageIndex,
+		...(args.coverageIndexGranularity !== undefined && { coverageIndexGranularity: args.coverageIndexGranularity }),
+		...(args.coverageIndexPaths !== undefined && { coverageIndexPaths: args.coverageIndexPaths }),
 		keepTmp: args.keepTmp,
 		...(args.isolate !== undefined && { isolate: args.isolate }),
 		...(args.blobsDir !== undefined && { blobsDir: args.blobsDir }),
