@@ -1,4 +1,11 @@
 /**
+ * Throws when `granularity` or `paths` isn't a valid value (see {@link COVERAGE_INDEX_GRANULARITIES}, {@link COVERAGE_INDEX_PATHS}).
+ * @param {unknown} granularity
+ * @param {unknown} paths
+ * @returns {void}
+ */
+export function assertCoverageIndexOptions(granularity: unknown, paths: unknown): void;
+/**
  * Path relative to `cwd`, with forward slashes.
  * @param {string} cwd
  * @param {string} file
@@ -78,9 +85,11 @@ export function resolveCommit(cwd: string, env?: NodeJS.ProcessEnv): Promise<str
  * @param {string} opts.outputDir - Coverage reports directory; created when missing.
  * @param {{ parse: Function }} opts.flatted - vitest's `flatted`, to read the blobs.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
- * @returns {Promise<{ path: string, files: number, testFiles: number }>} `testFiles` counts distinct test files.
+ * @param {"function"|"file"} [opts.granularity="function"] - Per function, or one list per source file.
+ * @param {"full"|"table"} [opts.paths="table"] - Test paths inline, or a `tests` table plus indexes. `function` + `full` is written pretty-printed, the other combinations as compact JSON. An unknown value throws before any blob is read.
+ * @returns {Promise<{ path: string, files: number, testFiles: number, granularity: string, paths: string }>} `testFiles` counts distinct test files.
  */
-export function writeCoverageIndex({ entries, cwd, outputDir, flatted, commit }: {
+export function writeCoverageIndex({ entries, cwd, outputDir, flatted, commit, granularity, paths }: {
     entries: Array<{
         blob: string;
         testFile?: string;
@@ -91,10 +100,14 @@ export function writeCoverageIndex({ entries, cwd, outputDir, flatted, commit }:
         parse: Function;
     };
     commit?: string | null;
+    granularity?: "function" | "file";
+    paths?: "full" | "table";
 }): Promise<{
     path: string;
     files: number;
     testFiles: number;
+    granularity: string;
+    paths: string;
 }>;
 /**
  * Write the coverage index from directories of vitest blobs, for a caller that
@@ -109,26 +122,59 @@ export function writeCoverageIndex({ entries, cwd, outputDir, flatted, commit }:
  * @param {string} [opts.outputDir] - Coverage reports directory; defaults to `<cwd>/coverage`.
  * @param {string} [opts.vitestBin] - The vitest binary whose `flatted` reads the blobs; defaults to the one installed for `cwd`.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
- * @returns {Promise<{ path: string, files: number, testFiles: number }>}
+ * @param {"function"|"file"} [opts.granularity="function"] - See {@link writeCoverageIndex}.
+ * @param {"full"|"table"} [opts.paths="table"] - See {@link writeCoverageIndex}.
+ * @returns {Promise<{ path: string, files: number, testFiles: number, granularity: string, paths: string }>}
  * @example
  * await runMergeReports(".coverage-blobs", { cwd, vitestBin, extraCoverageArgs });
  * await writeCoverageIndexFromBlobs({ blobsDir: ".coverage-blobs", cwd });
  */
-export function writeCoverageIndexFromBlobs({ blobsDir, cwd, outputDir, vitestBin, commit }: {
+export function writeCoverageIndexFromBlobs({ blobsDir, cwd, outputDir, vitestBin, commit, granularity, paths }: {
     blobsDir: string | string[];
     cwd?: string;
     outputDir?: string;
     vitestBin?: string;
     commit?: string | null;
+    granularity?: "function" | "file";
+    paths?: "full" | "table";
 }): Promise<{
     path: string;
     files: number;
     testFiles: number;
+    granularity: string;
+    paths: string;
 }>;
+/**
+ * Read and validate a `coverage-index.json`, in any granularity/paths combination.
+ * An index without `granularity` / `paths` fields is read as `function` + `full`.
+ *
+ * @param {string} file - Path to the index.
+ * @returns {Promise<any>} The parsed index.
+ */
+export function readCoverageIndex(file: string): Promise<any>;
+/**
+ * The test files that reached a source file, or one of its functions.
+ *
+ * @param {any} index - An index from {@link readCoverageIndex}, in any combination (an index without the fields is `function` + `full`).
+ * @param {string} source - Source file, relative to the project root (`\\` and a leading `./` are normalized).
+ * @param {string} [fn] - A function key (`name` or `name@<line>`). Without it, the union over the whole file.
+ * @returns {string[]|null} Sorted test paths; `null` when the file (or the function) isn't in the index. Throws for `fn` on a `file` granularity index, which has no per-function data.
+ */
+export function coverageIndexTests(index: any, source: string, fn?: string): string[] | null;
 /** File name of the index inside the coverage reports directory. */
 export const COVERAGE_INDEX_FILENAME: "coverage-index.json";
-/** Version of the index layout. Raised when the layout changes incompatibly. */
+/** Version of the `function` + `full` combination (today's original layout). */
 export const COVERAGE_INDEX_VERSION: 1;
+/** Version of every other granularity/paths combination, whose lists or shape an old `version === 1` reader would misread. */
+export const COVERAGE_INDEX_VERSION_2: 2;
+/** The granularities the index can be written in. */
+export const COVERAGE_INDEX_GRANULARITIES: readonly string[];
+/** The ways the index can store test paths. */
+export const COVERAGE_INDEX_PATHS: readonly string[];
+/** Default granularity. */
+export const DEFAULT_COVERAGE_INDEX_GRANULARITY: "function";
+/** Default paths mode. */
+export const DEFAULT_COVERAGE_INDEX_PATHS: "table";
 /**
  * Builds the index from blobs added one at a time, so only one parsed blob is
  * held in memory at once.
@@ -146,12 +192,19 @@ export class CoverageIndexBuilder {
     /**
      * The index, with source files sorted and each function's test files sorted.
      * @param {string|null} commit
-     * @returns {{ version: number, commit: string|null, files: Record<string, Record<string, string[]>> }}
+     * @param {{ granularity?: string, paths?: string }} [options] - Default `function` + `table`.
+     * @returns {{ version: number, commit: string|null, granularity: string, paths: string, tests?: string[], files: Record<string, any> }}
      */
-    toJSON(commit: string | null): {
+    toJSON(commit: string | null, { granularity, paths }?: {
+        granularity?: string;
+        paths?: string;
+    }): {
         version: number;
         commit: string | null;
-        files: Record<string, Record<string, string[]>>;
+        granularity: string;
+        paths: string;
+        tests?: string[];
+        files: Record<string, any>;
     };
     #private;
 }

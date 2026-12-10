@@ -106,6 +106,14 @@ export type RunOptions = {
      */
     mergeBatchSize?: number;
     /**
+     * - Granularity of `coverage-index.json`: `function` lists test files per source function; `file` keeps one list per source file (the union over its functions, much smaller). An unknown value throws a `TypeError` before anything runs.
+     */
+    coverageIndexGranularity?: "function" | "file";
+    /**
+     * - How `coverage-index.json` stores test paths: `table` writes each path once in a `tests` array and lists indexes into it; `full` writes every path inline (the original layout, very large on a big suite). An unknown value throws a `TypeError` before anything runs. See the README's "Coverage index" section.
+     */
+    coverageIndexPaths?: "full" | "table";
+    /**
      * - With `mergeReports`, write `<reportsDirectory>/coverage-index.json` after the merge: for each source file, its functions and the test files that executed each one (module top-level code left out). Lets a repo re-run only the tests that reach one source file. `false` skips it.
      */
     coverageIndex?: boolean;
@@ -179,5 +187,5 @@ export { printCoverageSummary, printMergeOutput, printQuietCoverageFailureDetail
 export { stripAnsi, colourPct } from "./utils/ansi.mjs";
 export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cache.mjs";
 export { DEFAULT_MERGE_BATCH_SIZE, resolveMergeBatchSize } from "./core/merge-batches.mjs";
-export { COVERAGE_INDEX_FILENAME, writeCoverageIndexFromBlobs } from "./core/coverage-index.mjs";
+export { COVERAGE_INDEX_FILENAME, COVERAGE_INDEX_VERSION, COVERAGE_INDEX_VERSION_2, COVERAGE_INDEX_GRANULARITIES, COVERAGE_INDEX_PATHS, readCoverageIndex, coverageIndexTests, writeCoverageIndexFromBlobs } from "./core/coverage-index.mjs";
 export { DEFAULT_FILE_IDLE_TIMEOUT_MS, DEFAULT_FILE_TIMEOUT_MS, killChildProcessGroups, liveChildCount, resolveFileTimeouts } from "./core/watchdog.mjs";

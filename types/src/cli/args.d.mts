@@ -58,6 +58,14 @@ export type ParsedArgs = {
      */
     coverageIndex: boolean;
     /**
+     * - Granularity of `coverage-index.json` (`--coverage-index-granularity <function|file>`), or undefined.
+     */
+    coverageIndexGranularity: string | undefined;
+    /**
+     * - How `coverage-index.json` stores test paths (`--coverage-index-paths <full|table>`), or undefined.
+     */
+    coverageIndexPaths: string | undefined;
+    /**
      * - Heap ceiling in MB for the coverage merge only (`--merge-heap-mb <mb>`), or undefined.
      */
     mergeHeapMb: number | undefined;
