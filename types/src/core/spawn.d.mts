@@ -56,12 +56,18 @@ export function runVitestDirect(opts: SpawnBaseOptions & {
  * using `vitest --mergeReports`.
  *
  * When `blobsDir` holds more blobs than `batchSize`, the blobs are first reduced
- * in rounds (each batch merged into one blob in its own helper process, see
- * core/merge-batches.mjs) so the final `vitest --mergeReports` never has to hold
- * every coverage map at once. At or below `batchSize` nothing changes. The
+ * in rounds to a single blob (each batch merged into one blob in its own helper
+ * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
+ * holds one coverage map. At or below `batchSize` nothing changes. The
  * reduction's files live under `scratchDir` and are removed on every exit path.
  * If the installed vitest or the blobs don't have the supported layout, the run
- * falls back to merging all blobs in one process and says so.
+ * falls back to merging all blobs in one process and says so. Any other batch
+ * failure (a helper out of memory, say) fails the merge with the helper's error:
+ * merging everything in one process would only run out of memory too.
+ *
+ * Each merged batch prints a progress line as it finishes, so a long merge keeps
+ * writing output for stall watchdogs: to stdout, or to stderr with `quietOutput`
+ * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
  * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string }} opts

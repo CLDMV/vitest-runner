@@ -23,9 +23,10 @@
  *
  * When the blob count is above the batch size, the blobs are reduced in rounds
  * first: each round merges up to `batchSize` blobs into one blob, each reduction
- * in its own helper process (merge-batches-helper.mjs), until the count fits.
- * The final `vitest --mergeReports` then runs over the reduced set, so reporters,
- * thresholds and the exit code behave as before.
+ * in its own helper process (merge-batches-helper.mjs), until one blob is left.
+ * The final `vitest --mergeReports` then runs over that one blob, so reporters,
+ * thresholds and the exit code behave as before, and the final merge holds a
+ * single coverage map however many test files there were.
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
@@ -332,7 +333,13 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
 }
 
 /**
- * Reduce the blobs in `blobsDir` in rounds until at most `batchSize` remain.
+ * Reduce the blobs in rounds to one blob, when there are more than `batchSize`.
+ *
+ * At or below `batchSize` nothing is merged and the blobs' own folder is
+ * returned. Above it, rounds repeat until a single blob is left: stopping at
+ * `batchSize` would leave the final `vitest --mergeReports` parsing up to
+ * `batchSize` whole-include-set coverage maps at once, which is what runs a
+ * large suite out of memory.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is
@@ -347,7 +354,8 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * @param {string} opts.cwd
  * @param {number|undefined} opts.maxOldSpaceMb - Heap ceiling for each helper.
  * @param {string} [opts.nodeEnv='development']
- * @param {(msg: string) => void} [opts.log] - Progress messages.
+ * @param {(msg: string) => void} [opts.log] - Round messages.
+ * @param {(msg: string) => void} [opts.progress] - One line per merged batch, so a long merge keeps printing.
  * @param {string} [opts.helperPath] - Override the helper script (tests).
  * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, message?: string }>}
  *   `ok: true` with the final directory, round count and blob count; or `ok: false`
@@ -364,8 +372,11 @@ export async function reduceBlobsInBatches(opts) {
 		maxOldSpaceMb,
 		nodeEnv = "development",
 		log = () => {},
+		progress = () => {},
 		helperPath
 	} = opts;
+
+	if (blobFiles.length <= batchSize) return { ok: true, dir: path.dirname(blobFiles[0]), rounds: 0, count: blobFiles.length };
 
 	const jobsDir = path.join(scratchDir, "jobs");
 	await fs.mkdir(jobsDir, { recursive: true });
@@ -374,7 +385,7 @@ export async function reduceBlobsInBatches(opts) {
 	let previousDir = null;
 	let round = 0;
 
-	while (current.length > batchSize) {
+	while (current.length > 1) {
 		round++;
 		const roundDir = path.join(scratchDir, `round-${round}`);
 		await fs.mkdir(roundDir, { recursive: true });
@@ -382,6 +393,7 @@ export async function reduceBlobsInBatches(opts) {
 		log(`🧩 Merge round ${round}: ${current.length} blobs → ${groups.length} (batches of up to ${batchSize})`);
 
 		const outputs = [];
+		let merged = 0;
 		for (const [index, group] of groups.entries()) {
 			const output = path.join(roundDir, `merged-${index}.blob`);
 			if (group.length === 1) {
@@ -395,6 +407,8 @@ export async function reduceBlobsInBatches(opts) {
 				}
 			}
 			outputs.push(output);
+			merged += group.length;
+			progress(`🧩 Merge round ${round}: batch ${index + 1}/${groups.length} done (${merged}/${current.length} blobs)`);
 		}
 
 		if (previousDir) await fs.rm(previousDir, { recursive: true, force: true });
@@ -402,5 +416,5 @@ export async function reduceBlobsInBatches(opts) {
 		current = outputs;
 	}
 
-	return { ok: true, dir: previousDir ?? path.dirname(blobFiles[0]), rounds: round, count: current.length };
+	return { ok: true, dir: /** @type {string} */ (previousDir), rounds: round, count: current.length };
 }

@@ -145,7 +145,7 @@ describe("runMergeReports — batched merge matches the single merge", () => {
 
 		expect(single.exitCode).toBe(0);
 		expect(batched.exitCode).toBe(0);
-		expect(batched.output).toContain("Reduced 5 blobs to 2 in 2 round(s)");
+		expect(batched.output).toContain("Reduced 5 blobs to 1 in 3 round(s)");
 		expect(single.output).not.toContain("Reduced");
 
 		const singleFinal = await readJson(single.coverageDir, "coverage-final.json");
@@ -176,7 +176,7 @@ describe("runMergeReports — batched merge matches the single merge", () => {
 
 		expect(single.exitCode).toBe(1);
 		expect(batched.exitCode).toBe(1);
-		expect(batched.output).toContain("Reduced 6 blobs to 2 in 2 round(s)");
+		expect(batched.output).toContain("Reduced 6 blobs to 1 in 3 round(s)");
 
 		expect(await readJson(batched.coverageDir, "coverage-final.json")).toEqual(await readJson(single.coverageDir, "coverage-final.json"));
 		expect((await readJson(batched.coverageDir, "coverage-summary.json")).total).toEqual(
@@ -259,15 +259,16 @@ describe("runMergeReports — fallbacks", () => {
 		expect(await readJson(batched.coverageDir, "coverage-final.json")).toEqual(await readJson(single.coverageDir, "coverage-final.json"));
 	}, 120_000);
 
-	it("falls back to one merge when a batch fails for any other reason", async () => {
+	it("fails the merge, without falling back, when a batch fails for any other reason", async () => {
 		const dir = path.join(WORK, "corrupt", "blobs");
 		await fs.mkdir(dir, { recursive: true });
 		for (const name of (await fs.readdir(greenBlobs)).slice(0, 2)) await fs.copyFile(path.join(greenBlobs, name), path.join(dir, name));
 		// Sorts first, so it shares a batch with a real blob (a batch of one is copied, not merged).
 		await fs.writeFile(path.join(dir, "0-corrupt.blob"), "not a flatted blob");
 		const result = await merge(dir, "corrupt", { batchSize: 2 });
-		expect(result.output).toContain("batch merge failed");
-		expect(result.output).toContain("Merging all 3 blobs in one process");
+		expect(result.exitCode).toBe(1);
+		expect(result.output).toContain("Coverage batch merge failed");
+		expect(result.output).not.toContain("Merging all 3 blobs in one process");
 	}, 60_000);
 
 	it("falls back to one merge when the vitest bin can't be resolved", async () => {
@@ -325,7 +326,7 @@ describe("run() — mergeBatchSize", () => {
 		});
 		expect(report.exitCode).toBe(0);
 		expect(report.totals.testFiles).toBe(3);
-		expect(report.merge.output).toContain("Reduced 3 blobs to 2 in 1 round(s)");
+		expect(report.merge.output).toContain("Reduced 3 blobs to 1 in 2 round(s)");
 		const summary = await readJson(coverageDir, "coverage-summary.json");
 		expect(summary.total.statements.covered).toBeGreaterThan(0);
 		// run() removes its whole scratch root, which held the reduction's scratch.

@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.0.0 (December 2026)
+### Latest: v2.0.1 (December 2026)
 
-- **Smaller coverage index, two new options (breaking)** — `coverage-index.json` now defaults to a path table: each test path is stored once and the per-function lists hold indexes into it (`version: 2`), which takes slothlet's index from 147 MB to about 7 MB. `coverageIndexGranularity` (`function` | `file`) and `coverageIndexPaths` (`table` | `full`) pick the layout, and `readCoverageIndex()` / `coverageIndexTests()` read any of them. `--coverage-index-paths full` keeps the old version 1 layout ([#194](https://github.com/CLDMV/vitest-runner/pull/194), resolves [#193](https://github.com/CLDMV/vitest-runner/issues/193)).
-- [View full v2.0.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md)
+- **Batched coverage merge holds up on very large suites** — the batched merge now reduces the blobs all the way to one before the final `vitest --mergeReports`, so that merge holds a single coverage map however many test files there are; on v2.0.0 a ~1,350-file suite still left 28 whole-include-set maps for it and ran a 32 GiB pod out of memory. A batch that fails now fails the merge with its error instead of falling back to one merge of every blob, and each finished batch prints a progress line (stderr in quiet and `json` modes) so stall watchdogs see output ([#199](https://github.com/CLDMV/vitest-runner/pull/199), fixes [#198](https://github.com/CLDMV/vitest-runner/issues/198)).
+- [View full v2.0.1 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md)
 
 ### Recent Releases
 
+- **v2.0.0** (December 2026) — `coverage-index.json` defaults to a path table (`version: 2`, about 20× smaller), with `coverageIndexGranularity` / `coverageIndexPaths` options and reader helpers (breaking) ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md))
 - **v1.11.7** (December 2026) — the idle watchdog no longer kills a quiet test file whose processes are still using CPU ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md))
 - **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
 - **v1.11.5** (November 2026) — `dist/index.cjs` synced with the package-layout template's shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.5.md))
-- **v1.11.4** (November 2026) — `@cldmv/lib-process` 0.1.1 frees a lock the moment `release()` returns; dev tools bumped, behaviour unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.4.md))
 
 ## 🚀 Key Features
 
@@ -415,11 +415,13 @@ This avoids the OOM crash that occurs when a single vitest process holds coverag
 
 `vitest --mergeReports` reads every blob into memory at once, and each blob carries a coverage map of the whole `include` set, so a suite with hundreds of test files can run the merge itself out of heap after every test has passed.
 
-When there are more blobs than `mergeBatchSize` (default `50`, CLI `--merge-batch-size`, env `VITEST_MERGE_BATCH_SIZE`), the runner reduces them in rounds first. Each round merges up to `mergeBatchSize` blobs into one blob, each batch in its own Node process (with `mergeMaxOldSpaceMb` / `VITEST_MERGE_HEAP_MB`, else `maxOldSpaceMb` / `VITEST_HEAP_MB`, as its heap ceiling when set), and reads the batch one blob at a time. Rounds repeat until no more than `mergeBatchSize` blobs remain, then the usual `vitest --mergeReports` runs over the reduced set. Reporters, `coverage.thresholds`, test failures and the exit code therefore behave exactly as with a single merge; only Vitest's "Per blob" timing line lists the reduced blobs.
+When there are more blobs than `mergeBatchSize` (default `50`, CLI `--merge-batch-size`, env `VITEST_MERGE_BATCH_SIZE`), the runner reduces them in rounds first. Each round merges up to `mergeBatchSize` blobs into one blob, each batch in its own Node process (with `mergeMaxOldSpaceMb` / `VITEST_MERGE_HEAP_MB`, else `maxOldSpaceMb` / `VITEST_HEAP_MB`, as its heap ceiling when set), and reads the batch one blob at a time. Rounds repeat until one blob is left, then the usual `vitest --mergeReports` runs over it, so the final merge holds a single coverage map however many test files there were. Reporters, `coverage.thresholds`, test failures and the exit code therefore behave exactly as with a single merge; only Vitest's "Per blob" timing line lists the reduced blob.
 
 - At or below the batch size nothing changes: one `vitest --mergeReports` over `blobsDir`.
 - The reduced blobs are written under the run's scratch directory (see `scratchDir`) and removed on every exit path. `blobsDir` itself is never modified by the reduction.
-- A reduced blob uses the installed Vitest's own `flatted` and `@vitest/istanbul-lib-coverage`, in the same layout the blob reporter writes. The layout is verified for Vitest 5.x. With any other Vitest major, or a blob that doesn't have that layout, the runner prints a warning and falls back to the single merge. It also falls back, with a warning, if a batch fails.
+- A reduced blob uses the installed Vitest's own `flatted` and `@vitest/istanbul-lib-coverage`, in the same layout the blob reporter writes. The layout is verified for Vitest 5.x. With any other Vitest major, or a blob that doesn't have that layout, the runner prints a warning and falls back to the single merge.
+- If a batch fails for any other reason (a batch process running out of heap, say), the merge fails with that batch's error and a hint to raise `mergeMaxOldSpaceMb` or lower `mergeBatchSize`. It doesn't fall back to one merge of every blob, which would only run out of memory too.
+- Each finished batch prints a progress line (`🧩 Merge round 1: batch 7/28 done (350/1354 blobs)`), and a line marks the start of the final merge, so a long merge keeps producing output for stall watchdogs. With `--coverage-quiet` or `json` these lines go to stderr.
 - `runMergeReports(blobsDir, opts)` takes the same `batchSize` (and an optional `scratchDir`, defaulting to a directory next to `blobsDir`) when called directly.
 
 ### Coverage index
