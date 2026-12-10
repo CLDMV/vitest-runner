@@ -93,7 +93,13 @@ export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libC
  */
 export function chunk<T>(items: T[], size: number): T[][];
 /**
- * Reduce the blobs in `blobsDir` in rounds until at most `batchSize` remain.
+ * Reduce the blobs in rounds to one blob, when there are more than `batchSize`.
+ *
+ * At or below `batchSize` nothing is merged and the blobs' own folder is
+ * returned. Above it, rounds repeat until a single blob is left: stopping at
+ * `batchSize` would leave the final `vitest --mergeReports` parsing up to
+ * `batchSize` whole-include-set coverage maps at once, which is what runs a
+ * large suite out of memory.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is
@@ -108,7 +114,8 @@ export function chunk<T>(items: T[], size: number): T[][];
  * @param {string} opts.cwd
  * @param {number|undefined} opts.maxOldSpaceMb - Heap ceiling for each helper.
  * @param {string} [opts.nodeEnv='development']
- * @param {(msg: string) => void} [opts.log] - Progress messages.
+ * @param {(msg: string) => void} [opts.log] - Round messages.
+ * @param {(msg: string) => void} [opts.progress] - One line per merged batch, so a long merge keeps printing.
  * @param {string} [opts.helperPath] - Override the helper script (tests).
  * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, message?: string }>}
  *   `ok: true` with the final directory, round count and blob count; or `ok: false`
@@ -124,6 +131,7 @@ export function reduceBlobsInBatches(opts: {
     maxOldSpaceMb: number | undefined;
     nodeEnv?: string;
     log?: (msg: string) => void;
+    progress?: (msg: string) => void;
     helperPath?: string;
 }): Promise<{
     ok: boolean;
