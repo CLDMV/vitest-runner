@@ -51,7 +51,12 @@ import { prepareFsModuleCache } from "./core/fs-cache.mjs";
 import { deduplicateErrors } from "./core/parse.mjs";
 import { createCoverageProgressTracker, noopProgressTracker } from "./core/progress.mjs";
 import { printQuietCoverageFailureDetails, printMergeOutput, printCoverageSummary, resolveCoverageDir } from "./core/report.mjs";
-import { writeCoverageIndex } from "./core/coverage-index.mjs";
+import {
+	writeCoverageIndex,
+	assertCoverageIndexOptions,
+	DEFAULT_COVERAGE_INDEX_GRANULARITY,
+	DEFAULT_COVERAGE_INDEX_PATHS
+} from "./core/coverage-index.mjs";
 import { findVitestPackage, loadBlobLibraries } from "./core/merge-batches.mjs";
 import {
 	DEFAULT_SCRATCH_DIR,
@@ -91,6 +96,8 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @property {string} [blobsDir] - Directory for per-file coverage blobs (default `<cwd>/.vitest-coverage-blobs`). Relative paths resolve against `cwd`. Always cleared at the start of a coverage run.
  * @property {boolean} [mergeReports=true] - When `true`, blobs are merged via `vitest --mergeReports`, the coverage summary is printed, and `blobsDir` is deleted at the end. When `false`, the run stops after producing blobs: no merge, no summary, and `blobsDir` is left populated for an external merge step.
  * @property {number} [mergeBatchSize] - Blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`, so the merge stays within bounded memory however many test files there are. Each batch of up to this many blobs is merged into one blob in its own process, in rounds, until the count fits. Defaults to `VITEST_MERGE_BATCH_SIZE` or 50; `0` always merges in one process. Values below 2 are raised to 2.
+ * @property {"function"|"file"} [coverageIndexGranularity="function"] - Granularity of `coverage-index.json`: `function` lists test files per source function; `file` keeps one list per source file (the union over its functions, much smaller). An unknown value throws a `TypeError` before anything runs.
+ * @property {"full"|"table"} [coverageIndexPaths="table"] - How `coverage-index.json` stores test paths: `table` writes each path once in a `tests` array and lists indexes into it; `full` writes every path inline (the original layout, very large on a big suite). An unknown value throws a `TypeError` before anything runs. See the README's "Coverage index" section.
  * @property {boolean} [coverageIndex=true] - With `mergeReports`, write `<reportsDirectory>/coverage-index.json` after the merge: for each source file, its functions and the test files that executed each one (module top-level code left out). Lets a repo re-run only the tests that reach one source file. `false` skips it.
  * @property {number} [maxOldSpaceMb] - Global `--max-old-space-size` ceiling; per-file overrides may raise it.
  * @property {number} [mergeMaxOldSpaceMb] - `--max-old-space-size` for the coverage merge only (the final `vitest --mergeReports` and each batch helper). Defaults to `VITEST_MERGE_HEAP_MB`, else `maxOldSpaceMb`. Lets a large suite give the merge more heap than each test file gets.
@@ -156,6 +163,12 @@ function getHeapForFile(filePath, globalMaxMb, overrides) {
  * @returns {Promise<number|object>} `0`/`1` by default; JSON report object when `opts.json` is true.
  */
 export async function run(opts) {
+	// Before anything is discovered or spawned.
+	assertCoverageIndexOptions(
+		opts.coverageIndexGranularity ?? DEFAULT_COVERAGE_INDEX_GRANULARITY,
+		opts.coverageIndexPaths ?? DEFAULT_COVERAGE_INDEX_PATHS
+	);
+
 	// A repo's tests/run-vitest.mjs harness forwards its flags as vitestArgs, so `--help` lands
 	// here rather than in the CLI's own parser. Answer it instead of running the whole suite.
 	if (opts.vitestArgs?.some((arg) => arg === "--help" || arg === "-h")) {
@@ -216,20 +229,27 @@ export async function run(opts) {
  * @param {string} opts.cwd
  * @param {string} opts.outputDir
  * @param {string} opts.vitestBin
+ * @param {"function"|"file"} opts.granularity - See `coverageIndexGranularity`.
+ * @param {"full"|"table"} opts.paths - See `coverageIndexPaths`.
  * @param {boolean} opts.log - Print the path written.
  * @param {boolean} opts.warn - Print a warning on failure.
- * @returns {Promise<{ path: string, files: number, testFiles: number } | null>}
+ * @returns {Promise<{ path: string, files: number, testFiles: number, granularity: string, paths: string } | null>}
  */
-async function buildCoverageIndex({ entries, cwd, outputDir, vitestBin, log, warn }) {
+async function buildCoverageIndex({ entries, cwd, outputDir, vitestBin, granularity, paths, log, warn }) {
 	try {
 		const vitestPkg = findVitestPackage(vitestBin);
 		if (!vitestPkg) throw new Error("installed vitest package not found");
 		const { flatted } = await loadBlobLibraries(vitestPkg.dir);
-		const result = await writeCoverageIndex({ entries, cwd, outputDir, flatted });
-		if (log)
+		const result = await writeCoverageIndex({ entries, cwd, outputDir, flatted, granularity, paths });
+		if (log) {
+			const settings =
+				granularity === DEFAULT_COVERAGE_INDEX_GRANULARITY && paths === DEFAULT_COVERAGE_INDEX_PATHS ? "" : `${granularity}/${paths}, `;
 			console.log(
-				chalk.dim(`🗂️  Coverage index: ${path.relative(cwd, result.path)} (${result.files} source files, ${result.testFiles} test files)`)
+				chalk.dim(
+					`🗂️  Coverage index: ${path.relative(cwd, result.path)} (${settings}${result.files} source files, ${result.testFiles} test files)`
+				)
 			);
+		}
 		return result;
 	} catch (err) {
 		if (warn) console.warn(chalk.yellow(`⚠️  Coverage index not written: ${err?.message ?? err}`));
@@ -262,6 +282,8 @@ async function runImpl(opts, scratchRoot) {
 		mergeReports = true,
 		mergeBatchSize,
 		coverageIndex = true,
+		coverageIndexGranularity = DEFAULT_COVERAGE_INDEX_GRANULARITY,
+		coverageIndexPaths = DEFAULT_COVERAGE_INDEX_PATHS,
 		earlyRunPatterns = [],
 		exclude = [],
 		perFileHeapOverrides = [],
@@ -563,6 +585,8 @@ async function runImpl(opts, scratchRoot) {
 					cwd,
 					outputDir: coverageSummary?.coverageDir ?? resolveCoverageDir(cwd, extraCoverageArgs),
 					vitestBin,
+					granularity: coverageIndexGranularity,
+					paths: coverageIndexPaths,
 					log: emitTextOutput && !coverageQuiet && !suppressFileOutput,
 					warn: emitTextOutput
 				});
@@ -935,7 +959,16 @@ export { buildNodeOptions } from "./utils/env.mjs";
 export { makeRunTmpDir } from "./core/scratch.mjs";
 export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cache.mjs";
 export { DEFAULT_MERGE_BATCH_SIZE, resolveMergeBatchSize } from "./core/merge-batches.mjs";
-export { COVERAGE_INDEX_FILENAME, writeCoverageIndexFromBlobs } from "./core/coverage-index.mjs";
+export {
+	COVERAGE_INDEX_FILENAME,
+	COVERAGE_INDEX_VERSION,
+	COVERAGE_INDEX_VERSION_2,
+	COVERAGE_INDEX_GRANULARITIES,
+	COVERAGE_INDEX_PATHS,
+	readCoverageIndex,
+	coverageIndexTests,
+	writeCoverageIndexFromBlobs
+} from "./core/coverage-index.mjs";
 export {
 	DEFAULT_FILE_IDLE_TIMEOUT_MS,
 	DEFAULT_FILE_TIMEOUT_MS,
