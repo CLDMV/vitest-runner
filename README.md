@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.0.1 (December 2026)
+### Latest: v2.0.2 (December 2026)
 
-- **Batched coverage merge holds up on very large suites** — the batched merge now reduces the blobs all the way to one before the final `vitest --mergeReports`, so that merge holds a single coverage map however many test files there are; on v2.0.0 a ~1,350-file suite still left 28 whole-include-set maps for it and ran a 32 GiB pod out of memory. A batch that fails now fails the merge with its error instead of falling back to one merge of every blob, and each finished batch prints a progress line (stderr in quiet and `json` modes) so stall watchdogs see output ([#199](https://github.com/CLDMV/vitest-runner/pull/199), fixes [#198](https://github.com/CLDMV/vitest-runner/issues/198)).
-- [View full v2.0.1 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md)
+- **Coverage blobs trimmed as each file finishes** — every per-file blob used to carry a coverage map of the whole `coverage.include` set (about 35 MB each on a 1354-file suite), and the final merge replayed every passing test's console output. Each blob now keeps only the files its test touched (one blob keeps the full set, so untested files still report 0% and the merged coverage is unchanged), passing files' captured output is dropped, and per-file runs no longer build full coverage reports only to delete them ([#203](https://github.com/CLDMV/vitest-runner/pull/203), fixes [#202](https://github.com/CLDMV/vitest-runner/issues/202)).
+- [View full v2.0.2 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.2.md)
 
 ### Recent Releases
 
+- **v2.0.1** (December 2026) — the batched coverage merge reduces to one blob, fails with the batch's error instead of falling back to one huge merge, and prints progress per batch ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md))
 - **v2.0.0** (December 2026) — `coverage-index.json` defaults to a path table (`version: 2`, about 20× smaller), with `coverageIndexGranularity` / `coverageIndexPaths` options and reader helpers (breaking) ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md))
 - **v1.11.7** (December 2026) — the idle watchdog no longer kills a quiet test file whose processes are still using CPU ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md))
 - **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
-- **v1.11.5** (November 2026) — `dist/index.cjs` synced with the package-layout template's shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.5.md))
 
 ## 🚀 Key Features
 
