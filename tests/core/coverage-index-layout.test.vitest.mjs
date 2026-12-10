@@ -2,12 +2,12 @@
  *
  *	@Project: @cldmv/vitest-runner
  *	@Filename: /tests/core/coverage-index-layout.test.vitest.mjs
- *	@Date: 2026-11-21T11:56:06-08:00 (1795290966)
+ *	@Date: 2026-12-09T16:44:18-08:00 (1796863458)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T12:16:04-08:00 (1795637764)
+ *	@Last modified time: 2026-12-09T16:44:18-08:00 (1796863458)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
