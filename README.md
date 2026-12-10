@@ -14,22 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v1.11.7 (December 2026)
+### Latest: v2.0.0 (December 2026)
 
-- **The idle watchdog no longer kills busy files** — vitest prints a file's results only when the file finishes, so a long file under a busy parallel run could pass the 10-minute idle limit and be killed while healthy. On Linux a file now counts as idle only when it prints nothing and its processes use almost no CPU; a hung file is still killed, and a runaway one is stopped by the per-file time limit. `perFileTimeoutOverrides` that only raised the idle limit for busy files can go ([#191](https://github.com/CLDMV/vitest-runner/pull/191), fixes [#183](https://github.com/CLDMV/vitest-runner/issues/183)).
-- **Also:** a flaky watchdog test fixed ([#190](https://github.com/CLDMV/vitest-runner/pull/190)), dev tooling on `@cldmv/fix-headers` 2.6.4 and `@cldmv/configs` 1.7.0, and the `mark-implemented-dev.yml` and fork-safe `cla.yml` workflows from CLDMV/.github v4.
-- [View full v1.11.7 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md)
+- **Smaller coverage index, two new options (breaking)** — `coverage-index.json` now defaults to a path table: each test path is stored once and the per-function lists hold indexes into it (`version: 2`), which takes slothlet's index from 147 MB to about 7 MB. `coverageIndexGranularity` (`function` | `file`) and `coverageIndexPaths` (`table` | `full`) pick the layout, and `readCoverageIndex()` / `coverageIndexTests()` read any of them. `--coverage-index-paths full` keeps the old version 1 layout ([#194](https://github.com/CLDMV/vitest-runner/pull/194), resolves [#193](https://github.com/CLDMV/vitest-runner/issues/193)).
+- [View full v2.0.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md)
 
 ### Recent Releases
 
+- **v1.11.7** (December 2026) — the idle watchdog no longer kills a quiet test file whose processes are still using CPU ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md))
 - **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
 - **v1.11.5** (November 2026) — `dist/index.cjs` synced with the package-layout template's shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.5.md))
 - **v1.11.4** (November 2026) — `@cldmv/lib-process` 0.1.1 frees a lock the moment `release()` returns; dev tools bumped, behaviour unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.4.md))
-- **v1.11.3** (November 2026) — `dist/index.cjs` is the generic CLDMV CommonJS shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.3.md))
-
-📚 For complete release notes, see the [docs/changelog/](https://github.com/CLDMV/vitest-runner/tree/master/docs/changelog/) folder.
-
----
 
 ## 🚀 Key Features
 
