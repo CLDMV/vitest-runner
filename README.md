@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.0.0 (December 2026)
+### Latest: v2.0.1 (December 2026)
 
-- **Smaller coverage index, two new options (breaking)** — `coverage-index.json` now defaults to a path table: each test path is stored once and the per-function lists hold indexes into it (`version: 2`), which takes slothlet's index from 147 MB to about 7 MB. `coverageIndexGranularity` (`function` | `file`) and `coverageIndexPaths` (`table` | `full`) pick the layout, and `readCoverageIndex()` / `coverageIndexTests()` read any of them. `--coverage-index-paths full` keeps the old version 1 layout ([#194](https://github.com/CLDMV/vitest-runner/pull/194), resolves [#193](https://github.com/CLDMV/vitest-runner/issues/193)).
-- [View full v2.0.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md)
+- **Batched coverage merge holds up on very large suites** — the batched merge now reduces the blobs all the way to one before the final `vitest --mergeReports`, so that merge holds a single coverage map however many test files there are; on v2.0.0 a ~1,350-file suite still left 28 whole-include-set maps for it and ran a 32 GiB pod out of memory. A batch that fails now fails the merge with its error instead of falling back to one merge of every blob, and each finished batch prints a progress line (stderr in quiet and `json` modes) so stall watchdogs see output ([#199](https://github.com/CLDMV/vitest-runner/pull/199), fixes [#198](https://github.com/CLDMV/vitest-runner/issues/198)).
+- [View full v2.0.1 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md)
 
 ### Recent Releases
 
+- **v2.0.0** (December 2026) — `coverage-index.json` defaults to a path table (`version: 2`, about 20× smaller), with `coverageIndexGranularity` / `coverageIndexPaths` options and reader helpers (breaking) ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md))
 - **v1.11.7** (December 2026) — the idle watchdog no longer kills a quiet test file whose processes are still using CPU ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md))
 - **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
 - **v1.11.5** (November 2026) — `dist/index.cjs` synced with the package-layout template's shim; `require()` unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.5.md))
-- **v1.11.4** (November 2026) — `@cldmv/lib-process` 0.1.1 frees a lock the moment `release()` returns; dev tools bumped, behaviour unchanged ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.4.md))
 
 ## 🚀 Key Features
 
