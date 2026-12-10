@@ -411,9 +411,21 @@ When `--coverage` (or `coverageQuiet: true`) is passed, the runner uses a blob-p
 
 This avoids the OOM crash that occurs when a single vitest process holds coverage data for thousands of files simultaneously.
 
+### Smaller blobs
+
+Each per-file run is a full `vitest run <file>`, so Vitest's coverage provider adds an all-zero entry for every `coverage.include` file the test didn't load, and every blob would carry a coverage map of the whole include set. On a large suite that is tens of megabytes per blob, read again by every merge step. The runner therefore trims each blob as soon as its test file finishes, in its own short-lived process:
+
+- File entries whose statement, function and branch counts are all zero are dropped, except in one blob per run, which keeps every entry. Every include file still reaches the merged report (at 0% when no test loaded it), and the merged coverage is the same as without trimming.
+- The console output captured by a test file that passed is dropped too. The per-file run already printed it, and `vitest --mergeReports` would replay all of it again. Files that failed keep theirs.
+- A blob that can't be read, or wasn't written by the installed Vitest 5.x, is left as it is. With any other Vitest major the blobs aren't trimmed.
+
+Each per-file run also writes only a `json-summary` coverage report (to a scratch directory that is thrown away), instead of the configured reporters: an html or text report of the whole include set per test file is time spent on output nobody reads. The merge uses the configured reporters as before.
+
+This applies with `mergeReports: false` too, so an external merge reads the trimmed blobs; keep all of a run's blobs together, since only one of them carries the untested files.
+
 ### Merging many blobs
 
-`vitest --mergeReports` reads every blob into memory at once, and each blob carries a coverage map of the whole `include` set, so a suite with hundreds of test files can run the merge itself out of heap after every test has passed.
+`vitest --mergeReports` reads every blob into memory at once, so a suite with hundreds of test files can run the merge itself out of heap after every test has passed.
 
 When there are more blobs than `mergeBatchSize` (default `50`, CLI `--merge-batch-size`, env `VITEST_MERGE_BATCH_SIZE`), the runner reduces them in rounds first. Each round merges up to `mergeBatchSize` blobs into one blob, each batch in its own Node process (with `mergeMaxOldSpaceMb` / `VITEST_MERGE_HEAP_MB`, else `maxOldSpaceMb` / `VITEST_HEAP_MB`, as its heap ceiling when set), and reads the batch one blob at a time. Rounds repeat until one blob is left, then the usual `vitest --mergeReports` runs over it, so the final merge holds a single coverage map however many test files there were. Reporters, `coverage.thresholds`, test failures and the exit code therefore behave exactly as with a single merge; only Vitest's "Per blob" timing line lists the reduced blob.
 
@@ -624,6 +636,8 @@ src/
     fs-cache-helper.mjs ← helper process started by fs-cache.mjs (built to dist/ and bin/)
     merge-batches.mjs  ← batched coverage-blob merge used by runMergeReports
     merge-batches-helper.mjs ← helper process that merges one batch (built to dist/ and bin/)
+    blob-trim.mjs      ← trims each per-file coverage blob as its file finishes
+    blob-trim-helper.mjs ← helper process that trims one blob (built to dist/ and bin/)
   cli/
     args.mjs           ← parseArguments
     help.mjs           ← showHelp

@@ -58,6 +58,7 @@ import {
 	DEFAULT_COVERAGE_INDEX_PATHS
 } from "./core/coverage-index.mjs";
 import { findVitestPackage, loadBlobLibraries } from "./core/merge-batches.mjs";
+import { trimBlobInHelper } from "./core/blob-trim.mjs";
 import {
 	DEFAULT_SCRATCH_DIR,
 	sweepStaleScratchRoots,
@@ -418,6 +419,11 @@ async function runImpl(opts, scratchRoot) {
 		/** Each blob with the test file that writes it, for the coverage index. */
 		const blobEntries = [];
 
+		// Each blob is trimmed as its file finishes (see core/blob-trim.mjs). The
+		// first blob trimmed keeps every coverage entry, so untested files still
+		// reach the report.
+		let fullBlobClaimed = false;
+
 		/**
 		 * Run one file with the blob reporter and push its result.
 		 * @param {string} filePath
@@ -442,6 +448,10 @@ async function runImpl(opts, scratchRoot) {
 				...cacheArgs,
 				"--coverage",
 				`--coverage.reportsDirectory=${tmpCoverageDir}`,
+				// The per-file report is thrown away; only the blob is used. A json-summary
+				// is the cheapest report to write (no per-file html or text table of the
+				// whole include set).
+				"--coverage.reporter=json-summary",
 				"--reporter=default",
 				"--reporter=blob",
 				`--outputFile=${blobPath}`
@@ -459,6 +469,27 @@ async function runImpl(opts, scratchRoot) {
 				excludePaths: filterConflicts.get(filePath),
 				extraEnv: { VITEST_RUNNER_TMP: scratchDir }
 			});
+
+			if (
+				await fs.stat(blobPath).then(
+					(st) => st.isFile(),
+					() => false
+				)
+			) {
+				const keepFull = !fullBlobClaimed;
+				fullBlobClaimed = true;
+				const trim = await trimBlobInHelper({
+					file: blobPath,
+					vitestBin,
+					keepFull,
+					cwd,
+					maxOldSpaceMb: mergeMaxOldSpaceMb,
+					nodeEnv
+				});
+				// A blob the helper couldn't trim is left whole; if it was meant to be the
+				// full one, the next blob takes that role instead.
+				if (keepFull && !trim.trimmed) fullBlobClaimed = false;
+			}
 
 			coverageResults.push(result);
 			progress.onComplete(result.code !== 0);
