@@ -330,12 +330,18 @@ export function runVitestDirect(opts) {
  * using `vitest --mergeReports`.
  *
  * When `blobsDir` holds more blobs than `batchSize`, the blobs are first reduced
- * in rounds (each batch merged into one blob in its own helper process, see
- * core/merge-batches.mjs) so the final `vitest --mergeReports` never has to hold
- * every coverage map at once. At or below `batchSize` nothing changes. The
+ * in rounds to a single blob (each batch merged into one blob in its own helper
+ * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
+ * holds one coverage map. At or below `batchSize` nothing changes. The
  * reduction's files live under `scratchDir` and are removed on every exit path.
  * If the installed vitest or the blobs don't have the supported layout, the run
- * falls back to merging all blobs in one process and says so.
+ * falls back to merging all blobs in one process and says so. Any other batch
+ * failure (a helper out of memory, say) fails the merge with the helper's error:
+ * merging everything in one process would only run out of memory too.
+ *
+ * Each merged batch prints a progress line as it finishes, so a long merge keeps
+ * writing output for stall watchdogs: to stdout, or to stderr with `quietOutput`
+ * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
  * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string }} opts
@@ -356,6 +362,11 @@ export async function runMergeReports(blobsDir, opts) {
 	/** @param {string} msg */
 	const log = (msg) => {
 		if (quietOutput) notes += `${msg}\n`;
+		else console.log(msg);
+	};
+	/** @param {string} msg */
+	const progress = (msg) => {
+		if (quietOutput) process.stderr.write(`${msg}\n`);
 		else console.log(msg);
 	};
 	/** @param {{ exitCode: number, output: string }} result */
@@ -412,16 +423,24 @@ export async function runMergeReports(blobsDir, opts) {
 			cwd,
 			maxOldSpaceMb,
 			nodeEnv,
-			log
+			log,
+			progress
 		});
 
-		if (!reduced.ok) {
-			const why = reduced.unsupported ? "blob layout not supported" : "batch merge failed";
-			log(`⚠️  ${why} (${reduced.message}). Merging all ${blobFiles.length} blobs in one process.`);
+		if (!reduced.ok && reduced.unsupported) {
+			log(`⚠️  blob layout not supported (${reduced.message}). Merging all ${blobFiles.length} blobs in one process.`);
 			return withNotes(await spawnMergeReports(blobsDir, opts));
+		}
+		if (!reduced.ok) {
+			log(
+				`❌ Coverage batch merge failed: ${reduced.message}\n` +
+					"   Give the merge more heap (mergeMaxOldSpaceMb / VITEST_MERGE_HEAP_MB) or use a smaller batch (mergeBatchSize / VITEST_MERGE_BATCH_SIZE)."
+			);
+			return withNotes({ exitCode: 1, output: "" });
 		}
 
 		log(`🧩 Reduced ${blobFiles.length} blobs to ${reduced.count} in ${reduced.rounds} round(s); running the final merge.`);
+		progress(`🧩 Running the final vitest --mergeReports over ${reduced.count} blob(s)…`);
 		return withNotes(await spawnMergeReports(reduced.dir, opts));
 	} finally {
 		await fs.rm(scratchDir, { recursive: true, force: true }).catch(() => {});
