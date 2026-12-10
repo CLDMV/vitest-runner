@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T12:16:05-08:00 (1795637765)
+ *	@Last modified time: 2026-12-09T16:51:37-08:00 (1796863897)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -134,10 +134,12 @@ describe("CoverageIndexBuilder", () => {
 			])
 		});
 		b.add("/r/tests/b.test.mjs", { "/r/lib/c.mjs": fileCov("/r/lib/c.mjs", [["c", 1, 3]]) });
-		const index = b.toJSON("abc");
+		const index = b.toJSON("abc", { granularity: "function", paths: "full" });
 		expect(index).toEqual({
 			version: COVERAGE_INDEX_VERSION,
 			commit: "abc",
+			granularity: "function",
+			paths: "full",
 			files: {
 				"lib/c.mjs": { c: ["tests/b.test.mjs"] },
 				"src/a.mjs": { one: ["tests/b.test.mjs", "tests/z.test.mjs"], two: [] }
@@ -166,7 +168,9 @@ describe("CoverageIndexBuilder — several test files in one blob", () => {
 				["miss", 2, 0]
 			])
 		});
-		expect(builder.toJSON(null).files).toEqual({ "src/x.mjs": { hit: ["tests/a.test.mjs", "tests/b.test.mjs"], miss: [] } });
+		expect(builder.toJSON(null, { granularity: "function", paths: "full" }).files).toEqual({
+			"src/x.mjs": { hit: ["tests/a.test.mjs", "tests/b.test.mjs"], miss: [] }
+		});
 	});
 });
 
@@ -203,10 +207,24 @@ describe("writeCoverageIndex", () => {
 			cwd: "/r",
 			outputDir,
 			flatted: jsonFlatted,
-			commit: null
+			commit: null,
+			granularity: "function",
+			paths: "full"
 		});
-		expect(result).toEqual({ path: path.join(outputDir, COVERAGE_INDEX_FILENAME), files: 1, testFiles: 1 });
-		expect(await readJson(result.path)).toEqual({ version: 1, commit: null, files: { "src/a.mjs": { one: ["tests/a.test.mjs"] } } });
+		expect(result).toEqual({
+			path: path.join(outputDir, COVERAGE_INDEX_FILENAME),
+			files: 1,
+			testFiles: 1,
+			granularity: "function",
+			paths: "full"
+		});
+		expect(await readJson(result.path)).toEqual({
+			version: 1,
+			commit: null,
+			granularity: "function",
+			paths: "full",
+			files: { "src/a.mjs": { one: ["tests/a.test.mjs"] } }
+		});
 	});
 
 	it("resolves the commit itself when none is given", async () => {
@@ -226,7 +244,8 @@ describe("writeCoverageIndex", () => {
 			cwd: "/r",
 			outputDir: dir,
 			flatted: jsonFlatted,
-			commit: null
+			commit: null,
+			paths: "full"
 		});
 		expect(result.testFiles).toBe(2);
 		expect((await readJson(result.path)).files).toEqual({ "src/a.mjs": { one: ["tests/a.test.mjs", "tests/b.test.mjs"] } });
@@ -252,13 +271,14 @@ describe("run() — coverage index", () => {
 			vitestArgs: ["--coverage", `--coverage.reportsDirectory=${coverageDir}`],
 			blobsDir: path.join(WORK, "run", "blobs"),
 			scratchDir: path.join(WORK, "run", "scratch"),
+			coverageIndexPaths: "full",
 			json: true,
 			workers: 1,
 			fsModuleCachePath: false
 		});
 		expect(report.exitCode).toBe(0);
 		const indexPath = path.join(coverageDir, COVERAGE_INDEX_FILENAME);
-		expect(report.coverageIndex).toEqual({ path: indexPath, files: 2, testFiles: 3 });
+		expect(report.coverageIndex).toEqual({ path: indexPath, files: 2, testFiles: 3, granularity: "function", paths: "full" });
 
 		const index = await readJson(indexPath);
 		expect(index.version).toBe(1);
@@ -362,8 +382,19 @@ describe("writeCoverageIndexFromBlobs — external merge", () => {
 		expect(merged.exitCode).toBe(0);
 
 		expect(exportedFromBlobs).toBe(writeCoverageIndexFromBlobs);
-		const result = await writeCoverageIndexFromBlobs({ blobsDir: path.relative(FIXTURE, blobsDir), cwd: FIXTURE, outputDir: coverageDir });
-		expect(result).toEqual({ path: path.join(coverageDir, COVERAGE_INDEX_FILENAME), files: 2, testFiles: 3 });
+		const result = await writeCoverageIndexFromBlobs({
+			blobsDir: path.relative(FIXTURE, blobsDir),
+			cwd: FIXTURE,
+			outputDir: coverageDir,
+			paths: "full"
+		});
+		expect(result).toEqual({
+			path: path.join(coverageDir, COVERAGE_INDEX_FILENAME),
+			files: 2,
+			testFiles: 3,
+			granularity: "function",
+			paths: "full"
+		});
 		const index = await readJson(result.path);
 		expect(index.commit).toBe(await resolveCommit(FIXTURE));
 		expect(index.files["src/calc.mjs"]).toEqual({
