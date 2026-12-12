@@ -637,11 +637,11 @@ src/
     watchdog.mjs       ← per-file time and idle limits, process-group kills
     heartbeat-reporter.mjs ← reports coverage-run test progress to the idle watchdog
     fs-cache.mjs       ← prepareFsModuleCache: Vitest module cache path + one-time lockfile check
-    fs-cache-helper.mjs ← helper process started by fs-cache.mjs (built to dist/ and bin/)
+    fs-cache-helper.mjs ← helper process started by fs-cache.mjs (ships in dist/core/ only)
     merge-batches.mjs  ← batched coverage-blob merge used by runMergeReports
-    merge-batches-helper.mjs ← helper process that merges one batch (built to dist/ and bin/)
+    merge-batches-helper.mjs ← helper process that merges one batch (ships in dist/core/ only)
     blob-trim.mjs      ← trims each per-file coverage blob as its file finishes
-    blob-trim-helper.mjs ← helper process that trims one blob (built to dist/ and bin/)
+    blob-trim-helper.mjs ← helper process that trims one blob (ships in dist/core/ only)
     untested-coverage.mjs ← the once-per-run untested-files blob
     coverage-info-reporter.mjs ← reporter that records the coverage provider and Vitest version
     coverage-v8-tested-only.mjs ← coverage-v8 without its untested-file pass, for the per-file runs
@@ -650,7 +650,7 @@ src/
     help.mjs           ← showHelp
 ```
 
-`src/` is not published — only `dist/`, `bin/`, and `types/` ship (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.
+`src/` is not published — only `dist/` (the CLI included, at `dist/bin/`) and `types/` ship (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.
 
 ---
 
