@@ -60,6 +60,13 @@ import {
 import { findVitestPackage, loadBlobLibraries } from "./core/merge-batches.mjs";
 import { trimBlobInHelper } from "./core/blob-trim.mjs";
 import {
+	runUntestedCoverage,
+	canSkipUntestedPass,
+	resolveCoverageV8,
+	TESTED_ONLY_PROVIDER_PATH,
+	COVERAGE_V8_ENV
+} from "./core/untested-coverage.mjs";
+import {
 	DEFAULT_SCRATCH_DIR,
 	sweepStaleScratchRoots,
 	createRunScratchRoot,
@@ -226,7 +233,7 @@ export async function run(opts) {
  * the index is an extra, and the coverage run itself has already succeeded or failed.
  *
  * @param {Object} opts
- * @param {Array<{ blob: string, testFile: string }>} opts.entries
+ * @param {Array<{ blob: string, testFile?: string }>} opts.entries
  * @param {string} opts.cwd
  * @param {string} opts.outputDir
  * @param {string} opts.vitestBin
@@ -416,13 +423,17 @@ async function runImpl(opts, scratchRoot) {
 		const progress = showCoverageProgress ? createCoverageProgressTracker(allTestFiles.length) : noopProgressTracker;
 		const coverageResults = [];
 		let blobIndex = 0;
-		/** Each blob with the test file that writes it, for the coverage index. */
+		/** @type {Array<{ blob: string, testFile?: string }>} Each blob with the test file that writes it (none for the untested-files blob), for the coverage index. */
 		const blobEntries = [];
 
-		// Each blob is trimmed as its file finishes (see core/blob-trim.mjs). The
-		// first blob trimmed keeps every coverage entry, so untested files still
-		// reach the report.
+		// Each blob is trimmed as its file finishes (see core/blob-trim.mjs). One
+		// blob keeps every coverage entry, so untested files still reach the report:
+		// the untested-files blob when it was written (see below), else the first
+		// per-file blob trimmed.
 		let fullBlobClaimed = false;
+		/** Extra per-file args and env when the per-file runs skip coverage-v8's untested-file pass. */
+		let testedOnlyArgs = [];
+		let testedOnlyEnv = {};
 
 		/**
 		 * Run one file with the blob reporter and push its result.
@@ -452,6 +463,7 @@ async function runImpl(opts, scratchRoot) {
 				// is the cheapest report to write (no per-file html or text table of the
 				// whole include set).
 				"--coverage.reporter=json-summary",
+				...testedOnlyArgs,
 				"--reporter=default",
 				"--reporter=blob",
 				`--outputFile=${blobPath}`
@@ -467,7 +479,7 @@ async function runImpl(opts, scratchRoot) {
 				// The default reporter prints nothing until the file ends, so report progress separately.
 				heartbeat: true,
 				excludePaths: filterConflicts.get(filePath),
-				extraEnv: { VITEST_RUNNER_TMP: scratchDir }
+				extraEnv: { ...testedOnlyEnv, VITEST_RUNNER_TMP: scratchDir }
 			});
 
 			if (
@@ -506,6 +518,33 @@ async function runImpl(opts, scratchRoot) {
 		};
 
 		await prepareCache(soloFiles, parallelFiles);
+
+		// One run with no test files writes every coverage.include file at 0%
+		// (see core/untested-coverage.mjs). Its blob is named untested.json so the
+		// per-file .blob counts below are unchanged; vitest --mergeReports reads
+		// every file in blobsDir. With vitest 5 and the v8 provider, the per-file
+		// runs then skip coverage-v8's untested-file pass.
+		const untestedBlob = path.join(blobsDir, "untested.json");
+		const untested = await runUntestedCoverage({
+			...spawnBase,
+			maxOldSpaceMb,
+			extraArgs: [...nonCoveragePassthrough, ...cacheArgs],
+			blobPath: untestedBlob,
+			reportsDirectory: path.join(coverageTmpBase, "untested"),
+			infoFile: path.join(scratchRoot, "coverage-info.json")
+		});
+		if (untested.ok) {
+			blobEntries.push({ blob: untestedBlob });
+			fullBlobClaimed = true;
+			const coverageV8 = canSkipUntestedPass(untested.info) ? resolveCoverageV8(cwd) : null;
+			if (coverageV8) {
+				testedOnlyArgs = ["--coverage.provider=custom", `--coverage.customProviderModule=${TESTED_ONLY_PROVIDER_PATH}`];
+				testedOnlyEnv = { [COVERAGE_V8_ENV]: coverageV8 };
+			}
+		} else {
+			// Every per-file run keeps adding the untested files itself, as before.
+			await fs.rm(untestedBlob, { force: true }).catch(() => {});
+		}
 
 		// Phase 1: solo files — one at a time
 		for (const filePath of soloFiles) {
