@@ -413,15 +413,19 @@ This avoids the OOM crash that occurs when a single vitest process holds coverag
 
 ### Smaller blobs
 
-Each per-file run is a full `vitest run <file>`, so Vitest's coverage provider adds an all-zero entry for every `coverage.include` file the test didn't load, and every blob would carry a coverage map of the whole include set. On a large suite that is tens of megabytes per blob, read again by every merge step. The runner therefore trims each blob as soon as its test file finishes, in its own short-lived process:
+Each per-file run is a full `vitest run <file>`, so Vitest's coverage provider adds an all-zero entry for every `coverage.include` file the test didn't load: every per-file run transforms all of those files, and every blob carries a coverage map of the whole include set. On a large include set that pass is most of a light test file's run, and the map is tens of megabytes per blob, read again by every merge step.
 
-- File entries whose statement, function and branch counts are all zero are dropped, except in one blob per run, which keeps every entry. Every include file still reaches the merged report (at 0% when no test loaded it), and the merged coverage is the same as without trimming.
+The runner adds the untested files once instead. Before the per-file runs it starts one `vitest run` that matches no test file (`--passWithNoTests`); its coverage is every include file at 0%, written to `untested.json` in `blobsDir` (next to the per-file `run-<n>.blob` files; `vitest --mergeReports` reads every file there). With Vitest 5.x and the `v8` provider, the per-file runs then use a thin wrapper around `@vitest/coverage-v8` (`--coverage.provider=custom`, `src/core/coverage-v8-tested-only.mjs`) that skips the untested-file pass, so each one reports only the files its test loaded. With any other provider or Vitest major, or when the no-test run fails, the per-file runs work exactly as before.
+
+Each blob is also trimmed as soon as its test file finishes, in its own short-lived process:
+
+- File entries whose statement, function and branch counts are all zero are dropped, except in the one blob that carries the full set (`untested.json`, or the first per-file blob when there is none). Every include file still reaches the merged report (at 0% when no test loaded it), and the merged coverage is the same as without trimming.
 - The console output captured by a test file that passed is dropped too. The per-file run already printed it, and `vitest --mergeReports` would replay all of it again. Files that failed keep theirs.
 - A blob that can't be read, or wasn't written by the installed Vitest 5.x, is left as it is. With any other Vitest major the blobs aren't trimmed.
 
 Each per-file run also writes only a `json-summary` coverage report (to a scratch directory that is thrown away), instead of the configured reporters: an html or text report of the whole include set per test file is time spent on output nobody reads. The merge uses the configured reporters as before.
 
-This applies with `mergeReports: false` too, so an external merge reads the trimmed blobs; keep all of a run's blobs together, since only one of them carries the untested files.
+This applies with `mergeReports: false` too, so an external merge reads the trimmed blobs and `untested.json`; keep all of a run's files in `blobsDir` together, since only one of them carries the untested files.
 
 ### Merging many blobs
 
@@ -638,6 +642,9 @@ src/
     merge-batches-helper.mjs ← helper process that merges one batch (built to dist/ and bin/)
     blob-trim.mjs      ← trims each per-file coverage blob as its file finishes
     blob-trim-helper.mjs ← helper process that trims one blob (built to dist/ and bin/)
+    untested-coverage.mjs ← the once-per-run untested-files blob
+    coverage-info-reporter.mjs ← reporter that records the coverage provider and Vitest version
+    coverage-v8-tested-only.mjs ← coverage-v8 without its untested-file pass, for the per-file runs
   cli/
     args.mjs           ← parseArguments
     help.mjs           ← showHelp
