@@ -43,18 +43,17 @@ import { COVERAGE_V8_ENV } from "./untested-coverage.mjs";
 const target = process.env[COVERAGE_V8_ENV] || createRequire(path.join(process.cwd(), "package.json")).resolve("@vitest/coverage-v8");
 const { default: v8 } = await import(pathToFileURL(target).href);
 
-/** coverage-v8's module object, with `getProvider()` wrapped. */
-const mod = Object.create(v8);
-
 /**
- * coverage-v8's provider, reporting only the files the run loaded.
- * @returns {Promise<any>}
+ * coverage-v8's module object (as the prototype, so its worker-side methods and
+ * state work unchanged), with `getProvider()` returning a provider that reports
+ * only the files the run loaded.
  */
-mod.getProvider = async function getProvider() {
-	const provider = await v8.getProvider.call(this);
-	const generateCoverage = provider.generateCoverage.bind(provider);
-	provider.generateCoverage = () => generateCoverage({ allTestsRun: false });
-	return provider;
-};
-
-export default mod;
+export default Object.assign(Object.create(v8), {
+	/** @returns {Promise<any>} */
+	async getProvider() {
+		const provider = await v8.getProvider.call(this);
+		const generateCoverage = provider.generateCoverage.bind(provider);
+		provider.generateCoverage = () => generateCoverage({ allTestsRun: false });
+		return provider;
+	}
+});

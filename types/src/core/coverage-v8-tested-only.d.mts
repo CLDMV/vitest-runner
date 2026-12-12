@@ -1,3 +1,2 @@
-export default mod;
-/** coverage-v8's module object, with `getProvider()` wrapped. */
-declare const mod: any;
+declare const _default: any;
+export default _default;
