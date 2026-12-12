@@ -307,7 +307,8 @@ describe("run() — trimmed blobs merge to the same coverage", () => {
 		const trimmed = [];
 		for (const name of await fs.readdir(trimmedDir))
 			trimmed.push(coveredFiles(flatted.parse(await fs.readFile(path.join(trimmedDir, name), "utf-8"))));
-		expect(trimmed).toHaveLength(5);
+		// The five per-file blobs plus the run's untested-files blob.
+		expect(trimmed).toHaveLength(6);
 		// The kept-whole blob (and any test that loads both sources) lists both files;
 		// the blobs of tests that load one source list only that one.
 		expect(trimmed.filter((files) => files.length === 2).length).toBeGreaterThanOrEqual(1);

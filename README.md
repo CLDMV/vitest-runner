@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.0.2 (December 2026)
+### Latest: v2.1.0 (December 2026)
 
-- **Coverage blobs trimmed as each file finishes** — every per-file blob used to carry a coverage map of the whole `coverage.include` set (about 35 MB each on a 1354-file suite), and the final merge replayed every passing test's console output. Each blob now keeps only the files its test touched (one blob keeps the full set, so untested files still report 0% and the merged coverage is unchanged), passing files' captured output is dropped, and per-file runs no longer build full coverage reports only to delete them ([#203](https://github.com/CLDMV/vitest-runner/pull/203), fixes [#202](https://github.com/CLDMV/vitest-runner/issues/202)).
-- [View full v2.0.2 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.2.md)
+- **Untested files added to coverage once** — every per-file coverage run used to transform every untested `coverage.include` file just to report it at 0%, about three quarters of a light test file's run on a large suite. One no-test run at the start now writes those files to `untested.json` in `blobsDir`, and with Vitest 5 and the `v8` provider the per-file runs skip that pass (a 1354-file suite's tests phase went from about 53 to 39.5 minutes). Merged coverage is unchanged ([#206](https://github.com/CLDMV/vitest-runner/pull/206)).
+- [View full v2.1.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.1.0.md)
 
 ### Recent Releases
 
+- **v2.0.2** (December 2026) — coverage blobs are trimmed as each test file finishes, passing files' captured output is dropped, and per-file runs no longer build throwaway reports ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.2.md))
 - **v2.0.1** (December 2026) — the batched coverage merge reduces to one blob, fails with the batch's error instead of falling back to one huge merge, and prints progress per batch ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md))
 - **v2.0.0** (December 2026) — `coverage-index.json` defaults to a path table (`version: 2`, about 20× smaller), with `coverageIndexGranularity` / `coverageIndexPaths` options and reader helpers (breaking) ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md))
 - **v1.11.7** (December 2026) — the idle watchdog no longer kills a quiet test file whose processes are still using CPU ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.7.md))
-- **v1.11.6** (December 2026) — `run()` prints help for `--help` / `-h` in `vitestArgs` instead of running the whole suite ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v1/v1.11.6.md))
 
 ## 🚀 Key Features
 
@@ -413,15 +413,19 @@ This avoids the OOM crash that occurs when a single vitest process holds coverag
 
 ### Smaller blobs
 
-Each per-file run is a full `vitest run <file>`, so Vitest's coverage provider adds an all-zero entry for every `coverage.include` file the test didn't load, and every blob would carry a coverage map of the whole include set. On a large suite that is tens of megabytes per blob, read again by every merge step. The runner therefore trims each blob as soon as its test file finishes, in its own short-lived process:
+Each per-file run is a full `vitest run <file>`, so Vitest's coverage provider adds an all-zero entry for every `coverage.include` file the test didn't load: every per-file run transforms all of those files, and every blob carries a coverage map of the whole include set. On a large include set that pass is most of a light test file's run, and the map is tens of megabytes per blob, read again by every merge step.
 
-- File entries whose statement, function and branch counts are all zero are dropped, except in one blob per run, which keeps every entry. Every include file still reaches the merged report (at 0% when no test loaded it), and the merged coverage is the same as without trimming.
+The runner adds the untested files once instead. Before the per-file runs it starts one `vitest run` that matches no test file (`--passWithNoTests`); its coverage is every include file at 0%, written to `untested.json` in `blobsDir` (next to the per-file `run-<n>.blob` files; `vitest --mergeReports` reads every file there). With Vitest 5.x and the `v8` provider, the per-file runs then use a thin wrapper around `@vitest/coverage-v8` (`--coverage.provider=custom`, `src/core/coverage-v8-tested-only.mjs`) that skips the untested-file pass, so each one reports only the files its test loaded. With any other provider or Vitest major, or when the no-test run fails, the per-file runs work exactly as before.
+
+Each blob is also trimmed as soon as its test file finishes, in its own short-lived process:
+
+- File entries whose statement, function and branch counts are all zero are dropped, except in the one blob that carries the full set (`untested.json`, or the first per-file blob when there is none). Every include file still reaches the merged report (at 0% when no test loaded it), and the merged coverage is the same as without trimming.
 - The console output captured by a test file that passed is dropped too. The per-file run already printed it, and `vitest --mergeReports` would replay all of it again. Files that failed keep theirs.
 - A blob that can't be read, or wasn't written by the installed Vitest 5.x, is left as it is. With any other Vitest major the blobs aren't trimmed.
 
 Each per-file run also writes only a `json-summary` coverage report (to a scratch directory that is thrown away), instead of the configured reporters: an html or text report of the whole include set per test file is time spent on output nobody reads. The merge uses the configured reporters as before.
 
-This applies with `mergeReports: false` too, so an external merge reads the trimmed blobs; keep all of a run's blobs together, since only one of them carries the untested files.
+This applies with `mergeReports: false` too, so an external merge reads the trimmed blobs and `untested.json`; keep all of a run's files in `blobsDir` together, since only one of them carries the untested files.
 
 ### Merging many blobs
 
@@ -633,17 +637,20 @@ src/
     watchdog.mjs       ← per-file time and idle limits, process-group kills
     heartbeat-reporter.mjs ← reports coverage-run test progress to the idle watchdog
     fs-cache.mjs       ← prepareFsModuleCache: Vitest module cache path + one-time lockfile check
-    fs-cache-helper.mjs ← helper process started by fs-cache.mjs (built to dist/ and bin/)
+    fs-cache-helper.mjs ← helper process started by fs-cache.mjs (ships in dist/core/ only)
     merge-batches.mjs  ← batched coverage-blob merge used by runMergeReports
-    merge-batches-helper.mjs ← helper process that merges one batch (built to dist/ and bin/)
+    merge-batches-helper.mjs ← helper process that merges one batch (ships in dist/core/ only)
     blob-trim.mjs      ← trims each per-file coverage blob as its file finishes
-    blob-trim-helper.mjs ← helper process that trims one blob (built to dist/ and bin/)
+    blob-trim-helper.mjs ← helper process that trims one blob (ships in dist/core/ only)
+    untested-coverage.mjs ← the once-per-run untested-files blob
+    coverage-info-reporter.mjs ← reporter that records the coverage provider and Vitest version
+    coverage-v8-tested-only.mjs ← coverage-v8 without its untested-file pass, for the per-file runs
   cli/
     args.mjs           ← parseArguments
     help.mjs           ← showHelp
 ```
 
-`src/` is not published — only `dist/`, `bin/`, and `types/` ship (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.
+`src/` is not published — only `dist/` (the CLI included, at `dist/bin/`) and `types/` ship (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.
 
 ---
 

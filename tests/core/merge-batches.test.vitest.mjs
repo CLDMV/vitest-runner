@@ -131,9 +131,13 @@ afterAll(async () => {
 });
 
 describe("fixture blobs", () => {
-	it("produced one blob per fixture file", async () => {
-		expect(await fs.readdir(greenBlobs)).toHaveLength(5);
-		expect(await fs.readdir(mixedBlobs)).toHaveLength(6);
+	it("produced one blob per fixture file, plus each run's untested-files blob", async () => {
+		const green = await fs.readdir(greenBlobs);
+		expect(green.filter((n) => n.endsWith(".blob"))).toHaveLength(5);
+		expect(green).toContain("untested.json");
+		const mixed = await fs.readdir(mixedBlobs);
+		expect(mixed.filter((n) => n.endsWith(".blob"))).toHaveLength(6);
+		expect(mixed.filter((n) => n.endsWith("untested.json"))).toHaveLength(2);
 	});
 });
 
@@ -145,7 +149,7 @@ describe("runMergeReports — batched merge matches the single merge", () => {
 
 		expect(single.exitCode).toBe(0);
 		expect(batched.exitCode).toBe(0);
-		expect(batched.output).toContain("Reduced 5 blobs to 1 in 3 round(s)");
+		expect(batched.output).toContain("Reduced 6 blobs to 1 in 3 round(s)");
 		expect(single.output).not.toContain("Reduced");
 
 		const singleFinal = await readJson(single.coverageDir, "coverage-final.json");
@@ -167,7 +171,7 @@ describe("runMergeReports — batched merge matches the single merge", () => {
 
 		// The reduction's scratch is gone; the input blobs are untouched.
 		expect(await exists(scratchDir)).toBe(false);
-		expect(await fs.readdir(greenBlobs)).toHaveLength(5);
+		expect(await fs.readdir(greenBlobs)).toHaveLength(6);
 	}, 120_000);
 
 	it("blobs with a failing test: same coverage, same counts, exit 1", async () => {
@@ -176,7 +180,7 @@ describe("runMergeReports — batched merge matches the single merge", () => {
 
 		expect(single.exitCode).toBe(1);
 		expect(batched.exitCode).toBe(1);
-		expect(batched.output).toContain("Reduced 6 blobs to 1 in 3 round(s)");
+		expect(batched.output).toContain("Reduced 8 blobs to 1 in 3 round(s)");
 
 		expect(await readJson(batched.coverageDir, "coverage-final.json")).toEqual(await readJson(single.coverageDir, "coverage-final.json"));
 		expect((await readJson(batched.coverageDir, "coverage-summary.json")).total).toEqual(
@@ -193,7 +197,7 @@ describe("runMergeReports — batched merge matches the single merge", () => {
 
 	it("at or below the batch size, merges once with no reduction", async () => {
 		const scratchDir = path.join(WORK, "green-unbatched", "scratch");
-		const result = await merge(greenBlobs, "green-unbatched", { batchSize: 5, scratchDir });
+		const result = await merge(greenBlobs, "green-unbatched", { batchSize: 6, scratchDir });
 		expect(result.exitCode).toBe(0);
 		expect(result.output).not.toContain("Reduced");
 		expect(result.output).not.toContain("Merge round");
@@ -326,7 +330,7 @@ describe("run() — mergeBatchSize", () => {
 		});
 		expect(report.exitCode).toBe(0);
 		expect(report.totals.testFiles).toBe(3);
-		expect(report.merge.output).toContain("Reduced 3 blobs to 1 in 2 round(s)");
+		expect(report.merge.output).toContain("Reduced 4 blobs to 1 in 2 round(s)");
 		const summary = await readJson(coverageDir, "coverage-summary.json");
 		expect(summary.total.statements.covered).toBeGreaterThan(0);
 		// run() removes its whole scratch root, which held the reduction's scratch.
