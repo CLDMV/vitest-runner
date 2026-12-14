@@ -65,4 +65,9 @@ describe("parseVitestOutput duration", () => {
 		expect(parseVitestOutput("   Duration  284ms (transform 3ms)\n").duration).toBe(284);
 		expect(parseVitestOutput("   Duration  2.71s (tests 96%)\n").duration).toBe(2710);
 	});
+
+	it("takes the last Duration line, not one a test printed earlier", () => {
+		const output = "   Duration  81ms (transform 46%)\nlog: Duration  12ms\n Test Files  1 passed (1)\n   Duration  2.45s (tests 93%)\n";
+		expect(parseVitestOutput(output).duration).toBe(2450);
+	});
 });

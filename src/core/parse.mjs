@@ -84,7 +84,9 @@ export function parseVitestOutput(output) {
 	}
 
 	// "Duration  2.71s" or, for a short run, "Duration  284ms"
-	const durationMatch = cleanOutput.match(/Duration\s+([\d.]+)(ms|s)\b/);
+	// Vitest prints its own summary last, so take the last Duration line: a test that logs one
+	// (or runs vitest itself) prints an earlier one.
+	const durationMatch = [...cleanOutput.matchAll(/^[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1);
 	if (durationMatch) {
 		result.duration = parseFloat(durationMatch[1]) * (durationMatch[2] === "ms" ? 1 : 1000);
 	}
