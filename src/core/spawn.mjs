@@ -169,7 +169,7 @@ export function runSingleFile(filePath, opts) {
 		const buildResult = (code) => {
 			const spawnDuration = Date.now() - startTime;
 			const output = `${stdout}\n${stderr}`;
-			const parsed = parseVitestOutput(output);
+			const parsed = parseVitestOutput(output, stdout);
 			const result = {
 				file: filePath,
 				code: code ?? 1,

@@ -40,13 +40,15 @@ import { stripAnsi } from "../utils/ansi.mjs";
  * are captured from the original coloured output.
  *
  * @param {string} output - Combined raw stdout + stderr from a vitest child process.
+ * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the duration. A test's own stderr can carry a whole child-vitest summary after the real one.
  * @returns {ParsedVitestResult}
  * @example
  * const result = parseVitestOutput(rawOutput);
  * console.log(result.testsPass, result.testsFail);
  */
-export function parseVitestOutput(output) {
+export function parseVitestOutput(output, summaryOutput = output) {
 	const cleanOutput = stripAnsi(output);
+	const cleanSummary = summaryOutput === output ? cleanOutput : stripAnsi(summaryOutput);
 
 	const result = {
 		testFilesPass: 0,
@@ -60,35 +62,42 @@ export function parseVitestOutput(output) {
 	};
 
 	// "Test Files  1 passed (1)" / "Test Files  1 failed | 2 passed (3)"
+	// The count patterns start only at the first digit of a run ((?<!\d)), so a long run of digits is read once.
 	const testFilesLineMatch = cleanOutput.match(/Test Files\s+(.+)/);
 	if (testFilesLineMatch) {
 		const line = testFilesLineMatch[1];
-		const passMatch = line.match(/(\d+)\s+passed/);
-		const failMatch = line.match(/(\d+)\s+failed/);
+		const passMatch = line.match(/(?<!\d)(\d+)\s+passed/);
+		const failMatch = line.match(/(?<!\d)(\d+)\s+failed/);
 		if (passMatch) result.testFilesPass = parseInt(passMatch[1], 10);
 		if (failMatch) result.testFilesFail = parseInt(failMatch[1], 10);
 	}
 
 	// "Tests  82 passed (82)" / "Tests  2 failed | 4 passed (6)"
-	const testsLineMatch = cleanOutput.match(/^\s*Tests\s+(.+)$/m);
+	// Whitespace within the line only: \s* would let every blank line start a match, which is quadratic.
+	const testsLineMatch = cleanOutput.match(/^[ \t]*Tests[ \t]+(.+)$/m);
 	if (testsLineMatch) {
 		const line = testsLineMatch[1];
-		const passMatch = line.match(/(\d+)\s+passed/);
-		const failMatch = line.match(/(\d+)\s+failed/);
-		const skipMatch = line.match(/(\d+)\s+skipped/);
+		const passMatch = line.match(/(?<!\d)(\d+)\s+passed/);
+		const failMatch = line.match(/(?<!\d)(\d+)\s+failed/);
+		const skipMatch = line.match(/(?<!\d)(\d+)\s+skipped/);
 		if (passMatch) result.testsPass = parseInt(passMatch[1], 10);
 		if (failMatch) result.testsFail = parseInt(failMatch[1], 10);
 		if (skipMatch) result.testsSkip = parseInt(skipMatch[1], 10);
 	}
 
-	// "Duration  Xs"
-	const durationMatch = cleanOutput.match(/Duration\s+([\d.]+)s/);
+	// "Duration  2.71s" or, for a short run, "Duration  284ms"
+	// The summary prints "Start at" on the line before "Duration". Taking the last such pair in the
+	// summary output skips a Duration line a test logged and an earlier summary from a vitest run a
+	// test started itself. Output without "Start at" falls back to the first Duration line, as before.
+	const durationMatch =
+		[...cleanSummary.matchAll(/^[ \t]*Start at[ \t][^\n]*\n[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1) ??
+		cleanOutput.match(/^[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/m);
 	if (durationMatch) {
-		result.duration = parseFloat(durationMatch[1]) * 1000;
+		result.duration = parseFloat(durationMatch[1]) * (durationMatch[2] === "ms" ? 1 : 1000);
 	}
 
 	// "N MB heap used"
-	const heapMatch = cleanOutput.match(/(\d+)\s*MB\s+heap\s+used/i);
+	const heapMatch = cleanOutput.match(/(?<!\d)(\d+)\s*MB\s+heap\s+used/i);
 	if (heapMatch) {
 		result.heapMb = parseInt(heapMatch[1], 10);
 	}
@@ -100,8 +109,10 @@ export function parseVitestOutput(output) {
 		const errorSection =
 			failedSectionEnd !== -1 ? output.substring(failedSectionStart, failedSectionEnd) : output.substring(failedSectionStart);
 
+		// One repetition over disjoint alternatives (a colour code or one whitespace), so a long run
+		// of spaces after FAIL backtracks once instead of being split between two quantifiers.
 		// eslint-disable-next-line no-control-regex
-		const failPattern = /FAIL\s*(?:\x1B\[[0-9;]*[a-zA-Z]|\s)*tests\//g;
+		const failPattern = /FAIL(?:\x1B\[[0-9;]*[a-zA-Z]|\s)*tests\//g;
 		const matches = [...errorSection.matchAll(failPattern)];
 
 		for (let i = 0; i < matches.length; i++) {
