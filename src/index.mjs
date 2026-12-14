@@ -654,7 +654,7 @@ async function runImpl(opts, scratchRoot) {
 			const present = new Set(await fs.readdir(blobsDir).catch(() => []));
 			const blobs = blobEntries
 				.filter((e) => present.has(path.basename(e.blob)))
-				.map((e) => ({ blob: path.basename(e.blob), ...(e.testFile !== undefined && { testFile: normalizeTestPath(e.testFile, cwd) }) }));
+				.map((e) => ({ blob: path.basename(e.blob), ...(e.testFile !== undefined && { file: normalizeTestPath(e.testFile, cwd) }) }));
 			const manifestPath = await writeManifest(blobsDir, {
 				index: shard.index,
 				total: shard.total,

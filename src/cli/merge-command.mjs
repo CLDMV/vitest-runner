@@ -140,7 +140,7 @@ ${chalk.bold("OPTIONS:")}
   --index-granularity <function|file>
   --index-paths <table|full>
   --batch <n>              Merge batch size (default: 50 or VITEST_MERGE_BATCH_SIZE; 0 = one merge)
-  --heap <mb>              Heap limit for the merge processes
+  --heap <mb>              Heap limit for the merge processes (default: VITEST_MERGE_HEAP_MB, else VITEST_HEAP_MB)
   --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable
   --json                   Print a JSON report instead

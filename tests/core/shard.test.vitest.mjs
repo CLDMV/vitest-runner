@@ -38,7 +38,7 @@ import {
 	writeManifest,
 	SHARD_MANIFEST_VERSION
 } from "../../src/core/shard.mjs";
-import { foreignPrefix, mapExtraPath, rebaseBlobText, readExtraMap, versionProblems } from "../../src/core/merge-shards.mjs";
+import { envHeap, foreignPrefix, mapExtraPath, rebaseBlobText, readExtraMap, versionProblems } from "../../src/core/merge-shards.mjs";
 import { parseArguments } from "../../src/cli/args.mjs";
 import { parseMergeArguments } from "../../src/cli/merge-command.mjs";
 
@@ -171,7 +171,7 @@ function cleanManifests(total) {
 			digest: listDigest(list),
 			list,
 			files,
-			blobs: files.map((f, j) => ({ blob: `shard-${i + 1}-run-${j}.blob`, testFile: f })),
+			blobs: files.map((f, j) => ({ blob: `shard-${i + 1}-run-${j}.blob`, file: f })),
 			coverage: true,
 			failed: [],
 			full: i === 0,
@@ -465,6 +465,29 @@ describe("foreignPrefix / mapExtraPath / readExtraMap", () => {
 		expect(read.dropped.sort()).toEqual(["/runner/x/src/missing.mjs", "/runner/x/src/removed/index.mjs"]);
 		expect(Object.keys(read.map).sort()).toEqual([path.join(root, "src", "a.mjs"), path.join(root, "src", "lib", "b.mjs")]);
 		expect(read.map[path.join(root, "src", "a.mjs")].path).toBe(path.join(root, "src", "a.mjs"));
+	});
+});
+
+describe("envHeap", () => {
+	it("reads VITEST_MERGE_HEAP_MB, then VITEST_HEAP_MB, like run()", () => {
+		const saved = { merge: process.env.VITEST_MERGE_HEAP_MB, heap: process.env.VITEST_HEAP_MB };
+		try {
+			delete process.env.VITEST_MERGE_HEAP_MB;
+			delete process.env.VITEST_HEAP_MB;
+			expect(envHeap()).toBeUndefined();
+			process.env.VITEST_HEAP_MB = "2048";
+			expect(envHeap()).toBe(2048);
+			process.env.VITEST_MERGE_HEAP_MB = "8192";
+			expect(envHeap()).toBe(8192);
+		} finally {
+			for (const [key, value] of [
+				["VITEST_MERGE_HEAP_MB", saved.merge],
+				["VITEST_HEAP_MB", saved.heap]
+			]) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+		}
 	});
 });
 

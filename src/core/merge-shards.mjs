@@ -59,7 +59,7 @@ import { DEFAULT_SCRATCH_DIR, createRunScratchRoot, removeScratchRoot, removeScr
  * @property {number} [worst=10] - Rows in the worst-coverage table (`0` = none).
  * @property {{ granularity?: "function"|"file", paths?: "table"|"full" } | false} [index] - The coverage index's layout (see `run()`'s `coverageIndexGranularity` / `coverageIndexPaths`); `false` skips it.
  * @property {number} [batch] - Merge batch size (see `run()`'s `mergeBatchSize`).
- * @property {number} [heap] - `--max-old-space-size` in MB for the merge processes.
+ * @property {number} [heap] - `--max-old-space-size` in MB for the merge processes. Defaults to `VITEST_MERGE_HEAP_MB`, else `VITEST_HEAP_MB`, as in `run()`.
  * @property {boolean} [json=false] - Return a JSON report instead of printing.
  * @property {string} [cwd=process.cwd()] - Project root.
  * @property {string} [config] - Vitest config path. Defaults to the one the shards ran with (recorded in their manifests), else auto-detected from `cwd`.
@@ -175,6 +175,16 @@ export async function readExtraMap(file, cwd) {
 		else map[mapped] = { ...fc, path: mapped };
 	}
 	return { map, kept: Object.keys(map).length, dropped, prefix };
+}
+
+/**
+ * The merge heap from the environment, the way `run()` reads it.
+ * @returns {number | undefined}
+ */
+export function envHeap() {
+	const value = process.env.VITEST_MERGE_HEAP_MB || process.env.VITEST_HEAP_MB;
+	const mb = value ? parseInt(value, 10) : NaN;
+	return mb > 0 ? mb : undefined;
 }
 
 /**
@@ -307,12 +317,12 @@ export async function merge(opts) {
 		for (const m of manifests) {
 			const foreign = typeof m.root === "string" && m.root !== cwd;
 			if (foreign) rebased++;
-			for (const { blob, testFile } of m.blobs) {
+			for (const { blob, file } of m.blobs) {
 				const src = path.join(m.dir, blob);
 				const dest = path.join(work, blob);
 				if (foreign) await fs.writeFile(dest, rebaseBlobText(await fs.readFile(src, "utf-8"), m.root, cwd), "utf-8");
 				else await fs.copyFile(src, dest);
-				entries.push({ blob: dest, ...(testFile !== undefined && { testFile }) });
+				entries.push({ blob: dest, ...(file !== undefined && { testFile: file }) });
 			}
 		}
 
@@ -353,7 +363,7 @@ export async function merge(opts) {
 			vitestBin,
 			vitestConfig,
 			conditions,
-			maxOldSpaceMb: heap,
+			maxOldSpaceMb: heap ?? envHeap(),
 			extraCoverageArgs: [...coverageArgs, ...providerArgs],
 			extraArgs: otherArgs,
 			quietOutput: json,

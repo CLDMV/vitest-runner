@@ -201,7 +201,7 @@ export function blobPrefix({ index }) {
  * @property {string} digest - {@link listDigest} of `list`.
  * @property {string[]} list - The full sorted list every shard split.
  * @property {string[]} files - The files this shard ran (normalized).
- * @property {Array<{ blob: string, testFile?: string }>} blobs - Blob file names in the directory, with the test file that wrote each (none for the untested-files blob).
+ * @property {Array<{ blob: string, file?: string }>} blobs - Blob file names in the directory, with the test file that wrote each (`file`, relative to `root`) (none for the untested-files blob).
  * @property {boolean} coverage - Whether this was a coverage run (with blobs) or a plain test run.
  * @property {string[]} failed - The files this shard ran that didn't pass (normalized).
  * @property {boolean} full - This shard holds the blob that carries every `coverage.include` file (coverage runs only).

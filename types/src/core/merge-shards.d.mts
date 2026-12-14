@@ -54,6 +54,11 @@ export function readExtraMap(file: string, cwd: string): Promise<{
     prefix: string | null;
 }>;
 /**
+ * The merge heap from the environment, the way `run()` reads it.
+ * @returns {number | undefined}
+ */
+export function envHeap(): number | undefined;
+/**
  * What `merge()` can't do on the installed vitest: `extra` writes blobs in
  * vitest 5's layout, and `thresholds: false` loads coverage-v8-tested-only.mjs,
  * verified on the same majors.
@@ -107,7 +112,7 @@ export type MergeOptions = {
      */
     batch?: number;
     /**
-     * - `--max-old-space-size` in MB for the merge processes.
+     * - `--max-old-space-size` in MB for the merge processes. Defaults to `VITEST_MERGE_HEAP_MB`, else `VITEST_HEAP_MB`, as in `run()`.
      */
     heap?: number;
     /**
