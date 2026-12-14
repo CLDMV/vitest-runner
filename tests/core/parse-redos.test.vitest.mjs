@@ -2,12 +2,12 @@
  *
  *	@Project: @cldmv/vitest-runner
  *	@Filename: /tests/core/parse-redos.test.vitest.mjs
- *	@Date: 2026-02-24T23:27:21-08:00 (1772004441)
+ *	@Date: 2026-12-14T00:59:52-08:00 (1797238792)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-07T21:39:30-08:00 (1794116370)
+ *	@Last modified time: 2026-12-14T00:59:52-08:00 (1797238792)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -21,12 +21,35 @@ import { parseVitestOutput } from "@cldmv/vitest-runner";
 
 // Code scanning alert #3: a FAIL line followed by a long run of spaces made the
 // error-block regex backtrack quadratically, so a test's own output could stall the parse.
-describe("parseVitestOutput with a long run of spaces after FAIL", () => {
+describe("parseVitestOutput on long runs of spaces, blank lines and digits", () => {
 	it("parses 50k spaces after FAIL quickly", () => {
 		const output = `Failed Tests\nFAIL${" ".repeat(50_000)}x\n Test Files  1 failed (1)`;
 		const start = performance.now();
 		parseVitestOutput(output);
 		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
+	it("parses 100k blank lines before the Tests line quickly", () => {
+		const output = `${"\n".repeat(100_000)}x\n      Tests  3 passed (3)\n`;
+		const start = performance.now();
+		const result = parseVitestOutput(output);
+		expect(performance.now() - start).toBeLessThan(1000);
+		expect(result.testsPass).toBe(3);
+	});
+
+	it("parses a 50k-digit run quickly", () => {
+		const digits = "1".repeat(50_000);
+		const output = `${digits}x\n Test Files  ${digits}x\n      Tests  ${digits}x\n`;
+		const start = performance.now();
+		parseVitestOutput(output);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
+	it("still reads the counts and heap after the regex changes", () => {
+		const result = parseVitestOutput(
+			" Test Files  1 failed | 12 passed (13)\n      Tests  2 failed | 40 passed | 3 skipped (45)\n 128 MB heap used\n"
+		);
+		expect(result).toMatchObject({ testFilesFail: 1, testFilesPass: 12, testsFail: 2, testsPass: 40, testsSkip: 3 });
 	});
 
 	it("still finds a FAIL block whose path follows spaces and colour codes", () => {

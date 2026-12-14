@@ -60,22 +60,24 @@ export function parseVitestOutput(output) {
 	};
 
 	// "Test Files  1 passed (1)" / "Test Files  1 failed | 2 passed (3)"
+	// The count patterns start only at the first digit of a run ((?<!\d)), so a long run of digits is read once.
 	const testFilesLineMatch = cleanOutput.match(/Test Files\s+(.+)/);
 	if (testFilesLineMatch) {
 		const line = testFilesLineMatch[1];
-		const passMatch = line.match(/(\d+)\s+passed/);
-		const failMatch = line.match(/(\d+)\s+failed/);
+		const passMatch = line.match(/(?<!\d)(\d+)\s+passed/);
+		const failMatch = line.match(/(?<!\d)(\d+)\s+failed/);
 		if (passMatch) result.testFilesPass = parseInt(passMatch[1], 10);
 		if (failMatch) result.testFilesFail = parseInt(failMatch[1], 10);
 	}
 
 	// "Tests  82 passed (82)" / "Tests  2 failed | 4 passed (6)"
-	const testsLineMatch = cleanOutput.match(/^\s*Tests\s+(.+)$/m);
+	// Whitespace within the line only: \s* would let every blank line start a match, which is quadratic.
+	const testsLineMatch = cleanOutput.match(/^[ \t]*Tests[ \t]+(.+)$/m);
 	if (testsLineMatch) {
 		const line = testsLineMatch[1];
-		const passMatch = line.match(/(\d+)\s+passed/);
-		const failMatch = line.match(/(\d+)\s+failed/);
-		const skipMatch = line.match(/(\d+)\s+skipped/);
+		const passMatch = line.match(/(?<!\d)(\d+)\s+passed/);
+		const failMatch = line.match(/(?<!\d)(\d+)\s+failed/);
+		const skipMatch = line.match(/(?<!\d)(\d+)\s+skipped/);
 		if (passMatch) result.testsPass = parseInt(passMatch[1], 10);
 		if (failMatch) result.testsFail = parseInt(failMatch[1], 10);
 		if (skipMatch) result.testsSkip = parseInt(skipMatch[1], 10);
@@ -88,7 +90,7 @@ export function parseVitestOutput(output) {
 	}
 
 	// "N MB heap used"
-	const heapMatch = cleanOutput.match(/(\d+)\s*MB\s+heap\s+used/i);
+	const heapMatch = cleanOutput.match(/(?<!\d)(\d+)\s*MB\s+heap\s+used/i);
 	if (heapMatch) {
 		result.heapMb = parseInt(heapMatch[1], 10);
 	}
