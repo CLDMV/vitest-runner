@@ -59,4 +59,55 @@ describe("vitest-runner CLI", () => {
 		expect(json.options?.vitestArgs ?? []).not.toContain("--coverage");
 		expect(result.stdout).not.toContain("% Coverage report from v8");
 	});
+
+	it("runs one --shard slice, writes its manifest and passes vitest-runner check", async () => {
+		const fs = await import("node:fs/promises");
+		const work = path.join(ROOT, "tmp", `cli-shard-${process.pid}`);
+		const dirs = [path.join(work, "s1"), path.join(work, "s2")];
+		try {
+			for (const [i, dir] of dirs.entries()) {
+				const result = spawnSync(
+					process.execPath,
+					[
+						BIN,
+						"--json",
+						"--config",
+						"tests/fixtures/vitest.config.mjs",
+						`--shard=${i + 1}/2`,
+						"--blobs-dir",
+						dir,
+						"tests/fixtures/passing"
+					],
+					{ cwd: ROOT, encoding: "utf8", env: { ...process.env } }
+				);
+				expect(result.status).toBe(0);
+				const json = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
+				expect(json.shard).toMatchObject({ index: i + 1, total: 2, files: 1, of: 2 });
+				expect(json.options?.vitestArgs ?? []).not.toContain("--shard");
+			}
+			const check = spawnSync(process.execPath, [BIN, "check", "--json", ...dirs], { cwd: ROOT, encoding: "utf8" });
+			expect(check.status).toBe(0);
+			expect(JSON.parse(check.stdout)).toMatchObject({ exitCode: 0, shards: 2, testFiles: 2, failed: [] });
+			const partial = spawnSync(process.execPath, [BIN, "check", dirs[0]], { cwd: ROOT, encoding: "utf8" });
+			expect(partial.status).toBe(1);
+			expect(partial.stderr).toContain("shard 2/2 is missing");
+		} finally {
+			await fs.rm(work, { recursive: true, force: true });
+		}
+	}, 120_000);
+
+	it("prints the merge and check help", () => {
+		const merge = spawnSync(process.execPath, [BIN, "merge", "--help"], { cwd: ROOT, encoding: "utf8" });
+		expect(merge.status).toBe(0);
+		expect(merge.stdout).toContain("vitest-runner merge <dir...>");
+		const check = spawnSync(process.execPath, [BIN, "check", "--help"], { cwd: ROOT, encoding: "utf8" });
+		expect(check.status).toBe(0);
+		expect(check.stdout).toContain("vitest-runner check <dir...>");
+		const bad = spawnSync(process.execPath, [BIN, "merge", "--worst", "x"], { cwd: ROOT, encoding: "utf8" });
+		expect(bad.status).toBe(1);
+		const noShard = spawnSync(process.execPath, [BIN, "--shard"], { cwd: ROOT, encoding: "utf8" });
+		expect(noShard.status).toBe(1);
+		expect(noShard.stderr).toContain("--shard needs a value");
+		expect(noShard.stderr).not.toMatch(/\n\s+at /);
+	});
 });

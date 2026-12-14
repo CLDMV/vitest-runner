@@ -31,9 +31,20 @@ import path from "node:path";
 import { parseArguments } from "../cli/args.mjs";
 import { showHelp } from "../cli/help.mjs";
 import { run } from "../index.mjs";
+import { runCheckCommand, runMergeCommand } from "../cli/merge-command.mjs";
 import { stripAnsi } from "../utils/ansi.mjs";
 
-const args = parseArguments(process.argv.slice(2));
+if (process.argv[2] === "merge") process.exit(await runMergeCommand(process.argv.slice(3)));
+if (process.argv[2] === "check") process.exit(await runCheckCommand(process.argv.slice(3)));
+
+/** @type {ReturnType<typeof parseArguments>} */
+let args;
+try {
+	args = parseArguments(process.argv.slice(2));
+} catch (err) {
+	console.error(/** @type {Error} */ (err)?.message ?? err);
+	process.exit(1);
+}
 
 if (args.help) {
 	showHelp();
@@ -98,7 +109,8 @@ try {
 		suppressPassingFiles: args.suppressPassingFiles,
 		topSummary: args.topSummary,
 		json: args.json,
-		mergeReports: args.mergeReports,
+		// Only an explicit --no-merge-reports is passed on: a --shard run must be left to imply false.
+		...(args.mergeReports === false && { mergeReports: false }),
 		coverageIndex: args.coverageIndex,
 		...(args.coverageIndexGranularity !== undefined && { coverageIndexGranularity: args.coverageIndexGranularity }),
 		...(args.coverageIndexPaths !== undefined && { coverageIndexPaths: args.coverageIndexPaths }),
@@ -112,7 +124,8 @@ try {
 		...(Number.isFinite(args.fileIdleTimeout) && args.fileIdleTimeout >= 0 && { fileIdleTimeoutMs: args.fileIdleTimeout * 1000 }),
 		...(args.soloPatterns.length > 0 && { earlyRunPatterns: args.soloPatterns }),
 		...(args.exclude.length > 0 && { exclude: args.exclude }),
-		...(args.scratchDir !== undefined && { scratchDir: args.scratchDir })
+		...(args.scratchDir !== undefined && { scratchDir: args.scratchDir }),
+		...(args.shard !== undefined && { shard: args.shard })
 	});
 
 	if (args.json) {

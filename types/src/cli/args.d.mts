@@ -121,4 +121,11 @@ export type ParsedArgs = {
      * - Per-run scratch root, relative to `cwd` (`--scratch-dir`); defaults to `tmp/vitest-runner`.
      */
     scratchDir: string | undefined;
+    /**
+     * - The slice to run (`--shard k/n`), or undefined.
+     */
+    shard: {
+        index: number;
+        total: number;
+    } | undefined;
 };
