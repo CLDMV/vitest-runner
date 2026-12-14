@@ -265,7 +265,7 @@ function shardConfigPath(cwd, vitestConfig, vitestArgs = []) {
 }
 
 /**
- * Take `--shard` out of `vitestArgs`, check the `shard` option and its
+ * Take `--shard` (and, for a shard, `--blobs-dir`) out of `vitestArgs`, check the `shard` option and its
  * conflicts, and return the options with `shard` as `{ index, total }`.
  * @param {RunOptions} opts
  * @returns {RunOptions}
@@ -284,7 +284,19 @@ function resolveShardOption(opts) {
 	if (opts.mergeReports === true) {
 		throw new TypeError("vitest-runner: a shard can't merge its own coverage (mergeReports: true); merge the shards with merge()");
 	}
-	return { ...opts, vitestArgs: args, shard };
+	// A harness forwards --blobs-dir the same way it forwards --shard; vitest would reject it.
+	let blobsDir = opts.blobsDir;
+	const rest = [];
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i];
+		if (arg === "--blobs-dir") {
+			const value = args[++i];
+			if (value === undefined || value.startsWith("-")) throw new TypeError("vitest-runner: --blobs-dir needs a directory");
+			blobsDir ??= value;
+		} else if (arg.startsWith("--blobs-dir=")) blobsDir ??= arg.slice("--blobs-dir=".length);
+		else rest.push(arg);
+	}
+	return { ...opts, vitestArgs: rest, shard, ...(blobsDir !== undefined && { blobsDir }) };
 }
 
 /**

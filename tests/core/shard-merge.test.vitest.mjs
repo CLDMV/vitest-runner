@@ -386,6 +386,24 @@ describe("run({ shard }) + merge()", () => {
 		expect(refused.problems.join("\n")).toMatch(/needs the v8 coverage provider/);
 	}, 120_000);
 
+	it("takes --blobs-dir out of vitestArgs on a shard, as a harness forwards it", async () => {
+		const blobsDir = path.join(WORK, "harness-blobs");
+		await run({
+			cwd: FIXTURE,
+			testDir: CASES,
+			vitestConfig: CONFIG,
+			vitestArgs: ["--shard=4/5", `--blobs-dir=${blobsDir}`],
+			json: true,
+			workers: 1,
+			fsModuleCachePath: false,
+			scratchDir: path.join(WORK, "harness-scratch")
+		});
+		expect((await readJson(blobsDir, "shard-4-of-5.json")).index).toBe(4);
+		await expect(run({ cwd: FIXTURE, testDir: CASES, vitestArgs: ["--shard=1/5", "--blobs-dir"], json: true })).rejects.toThrow(
+			/--blobs-dir needs a directory/
+		);
+	}, 120_000);
+
 	it("rejects mergeReports: true on a shard, and conflicting shard values", async () => {
 		await expect(run({ cwd: FIXTURE, shard: { index: 1, total: 2 }, mergeReports: true })).rejects.toThrow(/can't merge its own coverage/);
 		await expect(run({ cwd: FIXTURE, shard: "1/2", vitestArgs: ["--shard=2/2"] })).rejects.toThrow(/disagree/);
