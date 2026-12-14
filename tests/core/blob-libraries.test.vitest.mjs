@@ -167,6 +167,29 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		expect(lib.createCoverageMap()).toEqual({ project: true });
 	});
 
+	it("prefers any provider the project resolves over one only vitest's folder sees", async () => {
+		await pkg("store/node_modules/vitest", "vitest");
+		await pkg("store/node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+		await pkg(
+			"store/node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("storeV8")
+		);
+		await write("project/package.json", JSON.stringify({ name: "project", private: true }));
+		await pkg("project/node_modules/@vitest/coverage-istanbul", "@vitest/coverage-istanbul");
+		await pkg(
+			"project/node_modules/@vitest/coverage-istanbul/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("projectIstanbul")
+		);
+
+		const { libCoverage: lib } = await loadBlobLibraries(path.join(root, "store", "node_modules", "vitest"), {
+			cwd: path.join(root, "project")
+		});
+
+		expect(lib.createCoverageMap()).toEqual({ projectIstanbul: true });
+	});
+
 	it("leaves libCoverage null when the library is installed but broken", async () => {
 		await pkg("node_modules/@vitest/istanbul-lib-coverage", "@vitest/istanbul-lib-coverage", "throw new Error('broken install');\n");
 

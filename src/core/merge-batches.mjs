@@ -136,10 +136,10 @@ const LIB_COVERAGE = "@vitest/istanbul-lib-coverage";
 const COVERAGE_PROVIDER_PACKAGES = ["@vitest/coverage-v8", "@vitest/coverage-istanbul"];
 
 /**
- * Resolve {@link LIB_COVERAGE}: from inside the coverage provider that depends on it (the
- * copy vitest's own merge uses), found from `cwd` first, as vitest finds its provider from
- * the project, then from vitest's folder; else from vitest's folder, where npm usually
- * hoists it. Node's resolver follows symlinked installs (pnpm) to their real folders.
+ * Resolve {@link LIB_COVERAGE}: from inside a coverage provider that depends on it (the
+ * copy vitest's own merge uses), looking for every provider from `cwd` first, as vitest
+ * finds its provider from the project, then from vitest's folder; else from vitest's
+ * folder itself, where npm usually hoists it. Node's resolver follows symlinked installs (pnpm) to their real folders.
  *
  * @param {string} vitestDir - The vitest package directory.
  * @param {string} cwd - Project directory.
@@ -148,8 +148,8 @@ const COVERAGE_PROVIDER_PACKAGES = ["@vitest/coverage-v8", "@vitest/coverage-ist
 function resolveLibCoverage(vitestDir, cwd) {
 	const fromCwd = createRequire(path.join(cwd, "package.json"));
 	const fromVitest = createRequire(path.join(vitestDir, "package.json"));
-	for (const name of COVERAGE_PROVIDER_PACKAGES) {
-		for (const req of [fromCwd, fromVitest]) {
+	for (const req of [fromCwd, fromVitest]) {
+		for (const name of COVERAGE_PROVIDER_PACKAGES) {
 			try {
 				return createRequire(req.resolve(name)).resolve(LIB_COVERAGE);
 			} catch {

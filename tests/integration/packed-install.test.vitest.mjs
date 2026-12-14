@@ -130,7 +130,7 @@ describe.runIf(import.meta.env.MODE === "dist" && process.env.VITEST_RUNNER_SKIP
 			// The batches read the blobs this vitest wrote and write reduced ones that its
 			// --mergeReports then reads: a blob format change on either side fails here.
 			expect(output).toMatch(/Merge round 1: batch \d+\/\d+ done/);
-			expect(output).not.toMatch(/blob layout not supported|falling back/i);
+			expect(output).not.toMatch(/Merging all \d+ blobs in one process/);
 			expect(existsSync(path.join(consumer, "coverage", "coverage-summary.json")), output).toBe(true);
 			const index = JSON.parse(readFileSync(path.join(consumer, "coverage", "coverage-index.json"), "utf8"));
 			expect(index.tests).toHaveLength(3);
