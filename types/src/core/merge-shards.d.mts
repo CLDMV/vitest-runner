@@ -54,6 +54,18 @@ export function readExtraMap(file: string, cwd: string): Promise<{
     prefix: string | null;
 }>;
 /**
+ * What `merge()` can't do on the installed vitest: `extra` writes blobs in
+ * vitest 5's layout, and `thresholds: false` loads coverage-v8-tested-only.mjs,
+ * verified on the same majors.
+ * @param {string | null} version - Installed vitest version, or `null` when unknown.
+ * @param {{ extra: boolean, thresholds: boolean }} features
+ * @returns {string[]} Problems; empty when everything asked for is supported.
+ */
+export function versionProblems(version: string | null, { extra, thresholds }: {
+    extra: boolean;
+    thresholds: boolean;
+}): string[];
+/**
  * Merge several shards' coverage blobs into one report.
  *
  * Resolves to the exit code (`0` when the merge and its threshold check pass),

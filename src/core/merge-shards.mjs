@@ -40,8 +40,14 @@ import {
 	DEFAULT_COVERAGE_INDEX_GRANULARITY,
 	DEFAULT_COVERAGE_INDEX_PATHS
 } from "./coverage-index.mjs";
-import { findVitestPackage, loadBlobLibraries } from "./merge-batches.mjs";
-import { COVERAGE_THRESHOLDS_ENV, COVERAGE_V8_ENV, TESTED_ONLY_PROVIDER_PATH, resolveCoverageV8 } from "./untested-coverage.mjs";
+import { SUPPORTED_VITEST_MAJORS, findVitestPackage, loadBlobLibraries } from "./merge-batches.mjs";
+import {
+	COVERAGE_THRESHOLDS_ENV,
+	COVERAGE_V8_ENV,
+	TESTED_ONLY_PROVIDER_PATH,
+	TESTED_ONLY_VITEST_MAJORS,
+	resolveCoverageV8
+} from "./untested-coverage.mjs";
 import { checkManifests, readManifests } from "./shard.mjs";
 import { DEFAULT_SCRATCH_DIR, createRunScratchRoot, removeScratchRoot, removeScratchRootSync, sweepStaleScratchRoots } from "./scratch.mjs";
 
@@ -172,6 +178,24 @@ export async function readExtraMap(file, cwd) {
 }
 
 /**
+ * What `merge()` can't do on the installed vitest: `extra` writes blobs in
+ * vitest 5's layout, and `thresholds: false` loads coverage-v8-tested-only.mjs,
+ * verified on the same majors.
+ * @param {string | null} version - Installed vitest version, or `null` when unknown.
+ * @param {{ extra: boolean, thresholds: boolean }} features
+ * @returns {string[]} Problems; empty when everything asked for is supported.
+ */
+export function versionProblems(version, { extra, thresholds }) {
+	if (!extra && thresholds) return [];
+	const major = version ? parseInt(version.split(".")[0], 10) : NaN;
+	const majors = SUPPORTED_VITEST_MAJORS.filter((m) => TESTED_ONLY_VITEST_MAJORS.includes(m));
+	if (majors.includes(major)) return [];
+	const found = version ? `vitest ${version}` : "an unknown vitest version";
+	const what = [extra && "--extra", !thresholds && "--no-thresholds"].filter(Boolean).join(" and ");
+	return [`${what} need${what.includes(" and ") ? "" : "s"} vitest ${majors.join(", ")}.x; found ${found}`];
+}
+
+/**
  * Merge several shards' coverage blobs into one report.
  *
  * Resolves to the exit code (`0` when the merge and its threshold check pass),
@@ -243,11 +267,22 @@ export async function merge(opts) {
 	}
 	const coverageV8 = thresholds ? null : resolveCoverageV8(cwd);
 	if (!thresholds && !coverageV8) problems.push("thresholds: false needs @vitest/coverage-v8 installed");
-	if (problems.length > 0) return fail(problems);
 
 	const vitestBin = resolveBin(cwd, "vitest", "vitest");
+	let vitestVersion = null;
+	try {
+		vitestVersion = findVitestPackage(vitestBin)?.version ?? null;
+	} catch {
+		// reported below when a feature needs it
+	}
+	problems.push(...versionProblems(vitestVersion, { extra: extra.length > 0, thresholds }));
+	if (problems.length > 0) return fail(problems);
+
 	const vitestConfig = await resolveVitestConfig(cwd, config);
-	const coverageArgs = args.filter((a) => a.startsWith("--coverage."));
+	// With thresholds off, merge sets the provider itself; a repeated --coverage.provider would give vitest two values.
+	const coverageArgs = args.filter(
+		(a) => a.startsWith("--coverage.") && (thresholds || !/^--coverage\.(?:provider|customProviderModule)=/.test(a))
+	);
 	const otherArgs = args.filter((a) => a !== "--coverage" && !a.startsWith("--coverage."));
 
 	await sweepStaleScratchRoots(cwd, DEFAULT_SCRATCH_DIR);

@@ -601,7 +601,7 @@ When a check fails, it names the files and shards involved. Otherwise it runs th
 
 - **Different paths:** shards that ran in a different directory (another runner's workspace) have their paths moved onto this checkout.
 - **`--extra <file…>`** adds istanbul `coverage-final.json` maps, such as browser coverage, before the summary and thresholds. Their paths can be relative, under this checkout, or under another checkout of the same repo (one foreign root per map). A path that doesn't name a file in this checkout fails the merge. `--extra` takes one file and can be repeated.
-- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`).
+- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`). It and `--extra` need vitest 5, and `merge` refuses them on another major.
 - **Other options:** `--worst`, `--no-index`, `--index-granularity`, `--index-paths`, `--batch`, `--heap`, `--config` and `--conditions` work as their `run()` counterparts do.
 
 API: `merge({ blobs, extra, thresholds, worst, index: { granularity, paths } | false, batch, heap, config, args, conditions, json })`.

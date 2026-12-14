@@ -38,7 +38,7 @@ import {
 	writeManifest,
 	SHARD_MANIFEST_VERSION
 } from "../../src/core/shard.mjs";
-import { foreignPrefix, mapExtraPath, rebaseBlobText, readExtraMap } from "../../src/core/merge-shards.mjs";
+import { foreignPrefix, mapExtraPath, rebaseBlobText, readExtraMap, versionProblems } from "../../src/core/merge-shards.mjs";
 import { parseArguments } from "../../src/cli/args.mjs";
 import { parseMergeArguments } from "../../src/cli/merge-command.mjs";
 
@@ -458,6 +458,18 @@ describe("foreignPrefix / mapExtraPath / readExtraMap", () => {
 		expect(read.dropped.sort()).toEqual(["/runner/x/src/missing.mjs", "/runner/x/src/removed/index.mjs"]);
 		expect(Object.keys(read.map).sort()).toEqual([path.join(root, "src", "a.mjs"), path.join(root, "src", "lib", "b.mjs")]);
 		expect(read.map[path.join(root, "src", "a.mjs")].path).toBe(path.join(root, "src", "a.mjs"));
+	});
+});
+
+describe("versionProblems", () => {
+	it("allows --extra and --no-thresholds only on a verified vitest major", () => {
+		expect(versionProblems("4.0.16", { extra: false, thresholds: true })).toEqual([]);
+		expect(versionProblems("5.1.1", { extra: true, thresholds: false })).toEqual([]);
+		expect(versionProblems("4.0.16", { extra: true, thresholds: true })).toEqual(["--extra needs vitest 5.x; found vitest 4.0.16"]);
+		expect(versionProblems(null, { extra: false, thresholds: false })).toEqual([
+			"--no-thresholds needs vitest 5.x; found an unknown vitest version"
+		]);
+		expect(versionProblems("6.0.0", { extra: true, thresholds: false })[0]).toMatch(/^--extra and --no-thresholds need vitest 5.x/);
 	});
 });
 

@@ -178,7 +178,12 @@ describe("run({ shard }) + merge()", () => {
 			config: CONFIG,
 			blobs: dirs,
 			thresholds: false,
-			args: [`--coverage.reportsDirectory=${path.join(WORK, "thresholds", "off")}`, "--coverage.thresholds.lines=101"],
+			// The shards' own provider option, repeated as the docs say, must not clash with merge's.
+			args: [
+				`--coverage.reportsDirectory=${path.join(WORK, "thresholds", "off")}`,
+				"--coverage.thresholds.lines=101",
+				"--coverage.provider=v8"
+			],
 			json: true
 		});
 		expect(off.exitCode).toBe(0);
