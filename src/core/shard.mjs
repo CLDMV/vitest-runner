@@ -196,6 +196,7 @@ export function blobPrefix({ index }) {
  * @property {number} index
  * @property {number} total
  * @property {string} root - The shard's project root, so `merge` can move paths onto its own.
+ * @property {string|null} [config] - The vitest config the shard ran with, relative to `root` (`merge()` uses it unless given another).
  * @property {string|null} commit - The commit the shard ran (`git rev-parse HEAD`, else `GITHUB_SHA`), so shards of different runs can't be mixed.
  * @property {string} digest - {@link listDigest} of `list`.
  * @property {string[]} list - The full sorted list every shard split.
@@ -293,6 +294,12 @@ export function checkManifests(manifests) {
 	}
 
 	const commits = [...new Set(manifests.map((m) => m.commit ?? null))];
+	const configs = [...new Set(manifests.map((m) => m.config ?? null))];
+	if (configs.length > 1) {
+		problems.push(
+			`shards ran with different vitest configs: ${manifests.map((m) => `shard ${m.index} ${m.config ?? "auto-detected"}`).join(", ")}`
+		);
+	}
 	if (commits.length > 1) {
 		problems.push(`shards ran on different commits: ${manifests.map((m) => `shard ${m.index} ${m.commit ?? "unknown"}`).join(", ")}`);
 	}

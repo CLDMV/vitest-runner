@@ -62,7 +62,7 @@ import { DEFAULT_SCRATCH_DIR, createRunScratchRoot, removeScratchRoot, removeScr
  * @property {number} [heap] - `--max-old-space-size` in MB for the merge processes.
  * @property {boolean} [json=false] - Return a JSON report instead of printing.
  * @property {string} [cwd=process.cwd()] - Project root.
- * @property {string} [config] - Vitest config path; auto-detected from `cwd` when omitted.
+ * @property {string} [config] - Vitest config path. Defaults to the one the shards ran with (recorded in their manifests), else auto-detected from `cwd`.
  * @property {string[]} [args=[]] - Extra vitest args for the merge, e.g. `--coverage.reportsDirectory=…`.
  * @property {string[]} [conditions=[]] - Extra `--conditions` for the merge processes.
  */
@@ -278,7 +278,9 @@ export async function merge(opts) {
 	problems.push(...versionProblems(vitestVersion, { extra: extra.length > 0, thresholds }));
 	if (problems.length > 0) return fail(problems);
 
-	const vitestConfig = await resolveVitestConfig(cwd, config);
+	// Without --config, use the config the shards recorded, so the merge applies the same thresholds and reporters.
+	const shardConfig = manifests[0].config;
+	const vitestConfig = await resolveVitestConfig(cwd, config ?? (shardConfig ? path.join(cwd, shardConfig) : undefined));
 	// With thresholds off, merge sets the provider itself; a repeated --coverage.provider would give vitest two values.
 	const coverageArgs = args.filter(
 		(a) => a.startsWith("--coverage.") && (thresholds || !/^--coverage\.(?:provider|customProviderModule)=/.test(a))

@@ -98,6 +98,7 @@ export function blobPrefix({ index }: Shard): string;
  * @property {number} index
  * @property {number} total
  * @property {string} root - The shard's project root, so `merge` can move paths onto its own.
+ * @property {string|null} [config] - The vitest config the shard ran with, relative to `root` (`merge()` uses it unless given another).
  * @property {string|null} commit - The commit the shard ran (`git rev-parse HEAD`, else `GITHUB_SHA`), so shards of different runs can't be mixed.
  * @property {string} digest - {@link listDigest} of `list`.
  * @property {string[]} list - The full sorted list every shard split.
@@ -191,6 +192,10 @@ export type ShardManifest = {
      * - The shard's project root, so `merge` can move paths onto its own.
      */
     root: string;
+    /**
+     * - The vitest config the shard ran with, relative to `root` (`merge()` uses it unless given another).
+     */
+    config?: string | null;
     /**
      * - The commit the shard ran (`git rev-parse HEAD`, else `GITHUB_SHA`), so shards of different runs can't be mixed.
      */

@@ -141,7 +141,7 @@ ${chalk.bold("OPTIONS:")}
   --index-paths <table|full>
   --batch <n>              Merge batch size (default: 50 or VITEST_MERGE_BATCH_SIZE; 0 = one merge)
   --heap <mb>              Heap limit for the merge processes
-  --config <path>          Vitest config (default: auto-detected)
+  --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable
   --json                   Print a JSON report instead
   --<vitest option>=...    Passed to vitest, always in the = form. Pass the same --coverage.*

@@ -140,6 +140,19 @@ describe("run({ shard }) + merge()", () => {
 		}, 300_000);
 	}
 
+	it("records the shards' vitest config, and merge uses it when not given one", async () => {
+		expect((await readJson(path.join(WORK, "n2", "shard-1"), "shard-1-of-2.json")).config).toBe("vitest.config.mjs");
+		const coverageDir = path.join(WORK, "no-config", "coverage");
+		const result = await merge({
+			cwd: FIXTURE,
+			blobs: [path.join(WORK, "n2", "shard-1"), path.join(WORK, "n2", "shard-2")],
+			args: [`--coverage.reportsDirectory=${coverageDir}`],
+			json: true
+		});
+		expect(result.exitCode).toBe(0);
+		expect(await readJson(coverageDir, "coverage-summary.json")).toEqual(unsharded.summary);
+	}, 120_000);
+
 	it("merges from one combined directory too", async () => {
 		const combined = path.join(WORK, "combined", "all");
 		await fs.mkdir(combined, { recursive: true });

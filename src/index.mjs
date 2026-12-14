@@ -247,6 +247,16 @@ function shardFailures(files, results, cwd) {
 }
 
 /**
+ * The vitest config a shard ran with, relative to its root, for `merge()` to default to.
+ * @param {string} cwd
+ * @param {string | undefined} vitestConfig
+ * @returns {string | null}
+ */
+function shardConfigPath(cwd, vitestConfig) {
+	return vitestConfig ? normalizeTestPath(path.resolve(cwd, vitestConfig), path.resolve(cwd)) : null;
+}
+
+/**
  * Take `--shard` out of `vitestArgs`, check the `shard` option and its
  * conflicts, and return the options with `shard` as `{ index, total }`.
  * @param {RunOptions} opts
@@ -647,6 +657,7 @@ async function runImpl(opts, scratchRoot) {
 				coverage: true,
 				failed: shardFailures(allTestFiles, coverageResults, cwd),
 				commit: await resolveCommit(cwd),
+				config: shardConfigPath(cwd, vitestConfig),
 				blobs,
 				full: shard.index === 1 && blobs.length > 0,
 				provider: untested.info?.provider ?? null
@@ -962,6 +973,7 @@ async function runImpl(opts, scratchRoot) {
 			coverage: false,
 			failed: shardFailures(testFiles, results, cwd),
 			commit: await resolveCommit(cwd),
+			config: shardConfigPath(cwd, vitestConfig),
 			blobs: [],
 			full: false
 		});

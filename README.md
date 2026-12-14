@@ -589,7 +589,7 @@ Combine coverage shards in one job, with the same checkout and install:
 vitest-runner merge blobs/1 blobs/2 blobs/3   # or one directory the shard artifacts were collected into
 ```
 
-Pass `merge` the same `--coverage.*` options the shards ran with (for example `--coverage.reportsDirectory=…`), always in the `--option=value` form; a shard's manifest doesn't record them. A bare first argument `merge` or `check` starts the subcommand, so to run test files whose path contains `merge` or `check`, put any runner flag first (`vitest-runner --workers 4 merge`).
+`merge` uses the vitest config the shards ran with (their manifests record it), so the same thresholds and reporters apply; `--config` overrides it. Pass `merge` the same `--coverage.*` options the shards ran with (for example `--coverage.reportsDirectory=…`), always in the `--option=value` form; a shard's manifest doesn't record them. A bare first argument `merge` or `check` starts the subcommand, so to run test files whose path contains `merge` or `check`, put any runner flag first (`vitest-runner --workers 4 merge`).
 
 `merge` refuses to merge unless:
 

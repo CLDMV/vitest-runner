@@ -215,6 +215,13 @@ describe("checkManifests", () => {
 		expect(checkManifests(same).ok).toBe(true);
 	});
 
+	it("fails when shards ran with different vitest configs", () => {
+		const set = cleanManifests(2).map((m, i) => ({ ...m, config: i === 0 ? ".configs/vitest.config.mjs" : null }));
+		expect(checkManifests(set).problems.join("\n")).toMatch(
+			/different vitest configs: shard 1 .configs\/vitest.config.mjs, shard 2 auto-detected/
+		);
+	});
+
 	it("fails when shards discovered different lists", () => {
 		const set = cleanManifests(2);
 		const list = [...set[1].list, "extra/new.test.vitest.mjs"].sort();

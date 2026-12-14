@@ -119,7 +119,7 @@ export type MergeOptions = {
      */
     cwd?: string;
     /**
-     * - Vitest config path; auto-detected from `cwd` when omitted.
+     * - Vitest config path. Defaults to the one the shards ran with (recorded in their manifests), else auto-detected from `cwd`.
      */
     config?: string;
     /**
