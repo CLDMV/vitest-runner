@@ -2,20 +2,17 @@
  *
  *	@Project: @cldmv/vitest-runner
  *	@Filename: /tests/core/parse-summary.test.vitest.mjs
- *	@Date: 2026-02-24T23:27:21-08:00 (1772004441)
+ *	@Date: 2026-12-14T02:30:00-08:00 (1797244200)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-07T21:39:31-08:00 (1794116371)
+ *	@Last modified time: 2026-12-14T02:30:00-08:00 (1797244200)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
  */
 
-/**
- * @fileoverview Unit and integration tests for src/core/spawn.mjs
- *
 /**
  * @fileoverview The test counts come from the run's own summary, not a nested vitest summary
  * a test printed earlier (issue #214).
@@ -46,6 +43,14 @@ describe("parseVitestOutput counts with a nested summary", () => {
 			testsFail: 4,
 			testsSkip: 1
 		});
+	});
+
+	it("finds the summary with an Affected or Last Failed line between Test Files and Tests", () => {
+		const nested = summary("1 passed (1)", "2 passed (2)", "5ms");
+		for (const extra of ["   Affected  3 of 9 test files (related to src/a.mjs)", "Last Failed  3 of 9 test files"]) {
+			const stdout = `${nested} Test Files  3 passed (3)\n${extra}\n      Tests  42 passed (42)\n   Start at  10:00:01\n   Duration  2.71s\n`;
+			expect(parseVitestOutput(stdout, stdout)).toMatchObject({ testFilesPass: 3, testsPass: 42 });
+		}
 	});
 
 	it("ignores a summary a test wrote to stderr after the real one", () => {

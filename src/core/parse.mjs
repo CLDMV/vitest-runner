@@ -62,10 +62,13 @@ export function parseVitestOutput(output, summaryOutput = output) {
 	};
 
 	// The counts come from the run's own summary: the last "Test Files" line in the summary output
-	// (vitest's stdout) that has the "Tests" line right after it, as vitest prints them. A test that
+	// (vitest's stdout) that has the "Tests" line right after it (vitest prints an "Affected" or
+	// "Last Failed" line between them under --changed, --related or --lastFailed). A test that
 	// runs vitest itself and streams its output prints an earlier summary. Without such a pair, the
 	// first lines in the whole output are used.
-	const summaryStart = [...cleanSummary.matchAll(/^[ \t]*Test Files[ \t][^\n]*\n[ \t]*Tests[ \t]/gm)].at(-1)?.index;
+	const summaryStart = [
+		...cleanSummary.matchAll(/^[ \t]*Test Files[ \t][^\n]*\n(?:[ \t]*(?:Affected|Last Failed)[ \t][^\n]*\n)*[ \t]*Tests[ \t]/gm)
+	].at(-1)?.index;
 	const countsText = summaryStart === undefined ? cleanOutput : cleanSummary.slice(summaryStart);
 
 	// "Test Files  1 passed (1)" / "Test Files  1 failed | 2 passed (3)"
