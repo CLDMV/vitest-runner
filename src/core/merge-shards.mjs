@@ -178,6 +178,26 @@ export async function readExtraMap(file, cwd) {
 }
 
 /**
+ * A shard root that is this checkout's parent or a folder inside it means
+ * merge runs from the wrong directory of the same checkout, not from another
+ * checkout: rebasing would point every path at files that don't exist.
+ * @param {Array<{ index: number, root?: string }>} manifests
+ * @param {string} cwd - Resolved merge directory.
+ * @returns {string[]}
+ */
+export function nestedRootProblems(manifests, cwd) {
+	const roots = [...new Set(manifests.map((m) => m.root).filter((r) => typeof r === "string" && r !== cwd))];
+	return roots
+		.filter((root) => {
+			const down = path.relative(cwd, root);
+			const up = path.relative(root, cwd);
+			const inside = (rel) => rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+			return existsSync(root) && (inside(down) || inside(up));
+		})
+		.map((root) => `the shards ran in ${root}; run merge from that directory (it's running in ${cwd})`);
+}
+
+/**
  * The merge heap from the environment, the way `run()` reads it.
  * @returns {number | undefined}
  */
@@ -286,6 +306,7 @@ export async function merge(opts) {
 		// reported below when a feature needs it
 	}
 	problems.push(...versionProblems(vitestVersion, { extra: extra.length > 0, thresholds }));
+	problems.push(...nestedRootProblems(manifests, cwd));
 	if (problems.length > 0) return fail(problems);
 
 	// Without --config, use the config the shards recorded, so the merge applies the same thresholds and reporters.

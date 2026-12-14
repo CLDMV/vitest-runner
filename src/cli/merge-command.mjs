@@ -149,7 +149,7 @@ ${chalk.bold("OPTIONS:")}
   --<vitest option>=...    Passed to vitest, always in the = form. Pass the same --coverage.*
                            options the shards ran with (e.g. --coverage.reportsDirectory=coverage)
 
-The merge refuses to run when a shard is missing or repeated, when the shards ran
+Run it from the directory the shards ran in. The merge refuses to run when a shard is missing or repeated, when the shards ran
 on different commits or discovered different file lists, or when a file ran in no
 shard or in two. It exits non-zero when a shard recorded a failed test file or a
 coverage threshold isn't met (unless --no-thresholds). --extra and --no-thresholds

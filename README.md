@@ -584,7 +584,7 @@ A long suite can be split across several CI jobs. Each job runs the same command
 
 Through a repo's own harness that forwards flags to `run()` as `vitestArgs`, use the `=` forms, `--shard=k/n` and `--blobs-dir=<dir>`, so the values aren't read as test patterns. The runner takes both out of `vitestArgs` and never hands them to vitest (which has a `--shard` of its own and rejects `--blobs-dir`).
 
-Combine coverage shards in one job, with the same checkout and install:
+Combine coverage shards in one job, with the same checkout and install, from the directory the shards ran in. Run it even when a shard job failed (`if: always()` in GitHub Actions), so a failed or missing shard fails the merge instead of skipping it:
 
 ```bash
 vitest-runner merge blobs/1 blobs/2 blobs/3   # or one directory the shard artifacts were collected into

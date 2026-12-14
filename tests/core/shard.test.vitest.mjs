@@ -38,7 +38,15 @@ import {
 	writeManifest,
 	SHARD_MANIFEST_VERSION
 } from "../../src/core/shard.mjs";
-import { envHeap, foreignPrefix, mapExtraPath, rebaseBlobText, readExtraMap, versionProblems } from "../../src/core/merge-shards.mjs";
+import {
+	envHeap,
+	nestedRootProblems,
+	foreignPrefix,
+	mapExtraPath,
+	rebaseBlobText,
+	readExtraMap,
+	versionProblems
+} from "../../src/core/merge-shards.mjs";
 import { parseArguments } from "../../src/cli/args.mjs";
 import { parseMergeArguments } from "../../src/cli/merge-command.mjs";
 
@@ -465,6 +473,18 @@ describe("foreignPrefix / mapExtraPath / readExtraMap", () => {
 		expect(read.dropped.sort()).toEqual(["/runner/x/src/missing.mjs", "/runner/x/src/removed/index.mjs"]);
 		expect(Object.keys(read.map).sort()).toEqual([path.join(root, "src", "a.mjs"), path.join(root, "src", "lib", "b.mjs")]);
 		expect(read.map[path.join(root, "src", "a.mjs")].path).toBe(path.join(root, "src", "a.mjs"));
+	});
+});
+
+describe("nestedRootProblems", () => {
+	it("refuses a shard root that is this checkout's parent or inside it, not another checkout", () => {
+		const here = path.resolve(import.meta.dirname, "..", "..");
+		const inner = path.join(here, "tests");
+		expect(nestedRootProblems([{ index: 1, root: here }], here)).toEqual([]);
+		expect(nestedRootProblems([{ index: 1, root: inner }], here)[0]).toMatch(/run merge from that directory/);
+		expect(nestedRootProblems([{ index: 1, root: here }], inner)[0]).toMatch(/run merge from that directory/);
+		expect(nestedRootProblems([{ index: 1, root: path.join(here, "no-such-dir") }], here)).toEqual([]);
+		expect(nestedRootProblems([{ index: 1, root: "/elsewhere/app" }], here)).toEqual([]);
 	});
 });
 

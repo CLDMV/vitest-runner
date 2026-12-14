@@ -54,6 +54,18 @@ export function readExtraMap(file: string, cwd: string): Promise<{
     prefix: string | null;
 }>;
 /**
+ * A shard root that is this checkout's parent or a folder inside it means
+ * merge runs from the wrong directory of the same checkout, not from another
+ * checkout: rebasing would point every path at files that don't exist.
+ * @param {Array<{ index: number, root?: string }>} manifests
+ * @param {string} cwd - Resolved merge directory.
+ * @returns {string[]}
+ */
+export function nestedRootProblems(manifests: Array<{
+    index: number;
+    root?: string;
+}>, cwd: string): string[];
+/**
  * The merge heap from the environment, the way `run()` reads it.
  * @returns {number | undefined}
  */
