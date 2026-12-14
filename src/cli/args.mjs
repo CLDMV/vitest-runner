@@ -47,7 +47,10 @@
  * @property {boolean} keepTmp - Keep the run's scratch directory instead of removing it on completion (`--keep-tmp`).
  * @property {boolean|"force"|undefined} isolate - Run the suite in its own PID namespace (`--isolate`, or `--isolate=force` to do it even when already in one); undefined leaves it to `CLDMV_TEST_ISOLATE`.
  * @property {string|undefined} scratchDir - Per-run scratch root, relative to `cwd` (`--scratch-dir`); defaults to `tmp/vitest-runner`.
+ * @property {{ index: number, total: number }|undefined} shard - The slice to run (`--shard k/n`), or undefined.
  */
+
+import { parseShard } from "../core/shard.mjs";
 
 /** Runner-owned flags that must not be forwarded to vitest. */
 const RUNNER_FLAGS = new Set([
@@ -75,6 +78,7 @@ const RUNNER_FLAGS = new Set([
 	"--keep-tmp",
 	"--isolate",
 	"--scratch-dir",
+	"--shard",
 	"--help",
 	"-h"
 ]);
@@ -121,6 +125,8 @@ export function parseArguments(args) {
 	/** @type {boolean | "force" | undefined} */
 	let isolate;
 	let scratchDir;
+	/** @type {{ index: number, total: number } | undefined} */
+	let shard;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i];
 
@@ -202,6 +208,12 @@ export function parseArguments(args) {
 			scratchDir = args[++i];
 		} else if (arg.startsWith("--scratch-dir=")) {
 			scratchDir = arg.slice("--scratch-dir=".length);
+		} else if (arg === "--shard") {
+			const value = args[++i];
+			if (value === undefined || value.startsWith("-")) throw new TypeError("vitest-runner: --shard needs a value like 2/4");
+			shard = parseShard(value);
+		} else if (arg.startsWith("--shard=")) {
+			shard = parseShard(arg.slice("--shard=".length));
 		} else if (arg === "--help" || arg === "-h") {
 			help = true;
 		} else if ((arg.startsWith("--") || arg.startsWith("-")) && !RUNNER_FLAGS.has(arg)) {
@@ -243,6 +255,7 @@ export function parseArguments(args) {
 		testPatterns,
 		keepTmp,
 		isolate,
-		scratchDir
+		scratchDir,
+		shard
 	};
 }

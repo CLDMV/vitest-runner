@@ -17,12 +17,13 @@
  * are captured from the original coloured output.
  *
  * @param {string} output - Combined raw stdout + stderr from a vitest child process.
+ * @param {string} [summaryOutput] - The part vitest prints its summary to (its stdout). When given, the counts and duration come from the last summary in it, so a nested vitest summary a test printed (on stdout before the real one, or on stderr) is skipped. Without it, or when it has no summary, the counts and duration come from the first summary lines in `output`, as before.
  * @returns {ParsedVitestResult}
  * @example
- * const result = parseVitestOutput(rawOutput);
+ * const result = parseVitestOutput(`${stdout}\n${stderr}`, stdout);
  * console.log(result.testsPass, result.testsFail);
  */
-export function parseVitestOutput(output: string): ParsedVitestResult;
+export function parseVitestOutput(output: string, summaryOutput?: string): ParsedVitestResult;
 /**
  * Deduplicate similar FAIL lines that differ only by their `Config:` value.
  *

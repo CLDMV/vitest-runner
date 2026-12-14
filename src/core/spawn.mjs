@@ -169,7 +169,7 @@ export function runSingleFile(filePath, opts) {
 		const buildResult = (code) => {
 			const spawnDuration = Date.now() - startTime;
 			const output = `${stdout}\n${stderr}`;
-			const parsed = parseVitestOutput(output);
+			const parsed = parseVitestOutput(output, stdout);
 			const result = {
 				file: filePath,
 				code: code ?? 1,
@@ -344,7 +344,7 @@ export function runVitestDirect(opts) {
  * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
@@ -451,7 +451,7 @@ export async function runMergeReports(blobsDir, opts) {
  * Spawn one `vitest --mergeReports <dir> --run --coverage` process.
  *
  * @param {string} blobsDir
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, extraEnv?: Record<string, string> }} opts
  * @returns {Promise<{ exitCode: number, output: string }>}
  */
 function spawnMergeReports(blobsDir, opts) {
@@ -465,7 +465,8 @@ function spawnMergeReports(blobsDir, opts) {
 		extraCoverageArgs = [],
 		// Non-coverage args for the merge process (e.g. --fsModuleCachePath — see core/fs-cache.mjs).
 		extraArgs = [],
-		quietOutput = false
+		quietOutput = false,
+		extraEnv = {}
 	} = opts;
 
 	return new Promise((resolve) => {
@@ -484,7 +485,7 @@ function spawnMergeReports(blobsDir, opts) {
 			...extraArgs
 		];
 
-		const env = buildEnv({ maxOldSpaceMb, conditions, nodeEnv });
+		const env = buildEnv({ maxOldSpaceMb, conditions, nodeEnv, extraEnv });
 		const child = spawn(process.execPath, args, {
 			cwd,
 			stdio: quietOutput ? ["ignore", "pipe", "pipe"] : "inherit",
