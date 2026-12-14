@@ -69,7 +69,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-	await fs.rm(root, { recursive: true, force: true });
+	if (root) await fs.rm(root, { recursive: true, force: true });
 });
 
 describe("batched merge without @vitest/istanbul-lib-coverage (#218)", () => {
