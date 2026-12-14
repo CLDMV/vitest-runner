@@ -36,6 +36,7 @@ import fs from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { aboveTempMessage, packagesAboveTemp } from "../helpers/temp-ancestors.mjs";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +69,8 @@ describe.runIf(import.meta.env.MODE === "dist" && process.env.VITEST_RUNNER_SKIP
 	"packed install into a bare project (#218)",
 	() => {
 		beforeAll(async () => {
+			const found = packagesAboveTemp(["flatted", "@vitest/istanbul-lib-coverage", "@vitest/coverage-v8", "@vitest/coverage-istanbul"]);
+			expect(found, aboveTempMessage(found)).toEqual([]);
 			work = await fs.mkdtemp(path.join(os.tmpdir(), "vr-packed-"));
 			consumer = path.join(work, "consumer");
 			const out = execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", work], {

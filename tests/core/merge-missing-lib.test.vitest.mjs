@@ -22,7 +22,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { aboveTempMessage, packagesAboveTemp } from "../helpers/temp-ancestors.mjs";
 
 const override = vi.hoisted(() => ({ reduce: null }));
 
@@ -61,23 +61,11 @@ const writeBlobs = async (dir) => {
 };
 
 beforeAll(async () => {
+	const found = packagesAboveTemp(["@vitest/istanbul-lib-coverage", "@vitest/coverage-v8", "@vitest/coverage-istanbul"]);
+	expect(found, aboveTempMessage(found)).toEqual([]);
 	root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "vr-missing-lib-")));
 	await write("package.json", JSON.stringify({ name: "bare", private: true }));
 	await write("node_modules/vitest/package.json", JSON.stringify({ name: "vitest", version: VERSION }));
-
-	// Node's resolver also walks the temp folder's ancestors: these rows need none of them to
-	// provide the coverage packages (a TMPDIR inside a project would).
-	// Checked in a child process: a failed resolve here would leave Node's package.json cache
-	// saying "missing" for paths the rows create next.
-	const found = spawnSync(
-		process.execPath,
-		[
-			"-e",
-			'for (const n of ["@vitest/istanbul-lib-coverage", "@vitest/coverage-v8", "@vitest/coverage-istanbul"]) { try { require.resolve(n); console.log(n); } catch {} }'
-		],
-		{ cwd: root, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } }
-	).stdout.trim();
-	expect(found, `${root} sees an installed ${found}; point TMPDIR outside any project`).toBe("");
 });
 
 afterAll(async () => {
