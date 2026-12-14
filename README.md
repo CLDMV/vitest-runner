@@ -14,18 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.2.0 (December 2026)
+### Latest: v2.2.1 (December 2026)
 
-- **Shard a run across CI jobs** — `--shard k/n` runs one round-robin shard of the suite and writes a manifest beside its coverage blobs. `vitest-runner merge` checks that every shard ran on the same commit and covered the whole list, then merges their coverage into the same report, coverage index and threshold result an unsharded run gives; `vitest-runner check` does the same checks for plain shards ([#213](https://github.com/CLDMV/vitest-runner/pull/213)).
-- **Output parsing fixes** — vitest's output is parsed in linear time, sub-second durations are read instead of showing 0, and test counts come from the run's own summary rather than a nested vitest run's ([#215](https://github.com/CLDMV/vitest-runner/pull/215), [#216](https://github.com/CLDMV/vitest-runner/pull/216)).
-- [View full v2.2.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.0.md)
+- **`flatted` is a dependency** — coverage runs in a project without a hoisted `flatted` (no eslint, say) quietly skipped `coverage-index.json` and blob trimming, and failed the batched merge over 50 test files (since v1.8.1). The runner now installs `flatted` itself ([#218](https://github.com/CLDMV/vitest-runner/issues/218)).
+- [View full v2.2.1 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.1.md)
 
 ### Recent Releases
 
+- **v2.2.0** (December 2026) — `--shard k/n` splits a run across CI jobs, and `vitest-runner merge` / `check` combine the shards; output parsing runs in linear time and reads sub-second durations and the run's own test counts ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.0.md))
 - **v2.1.0** (December 2026) — untested `coverage.include` files are added to coverage once per run instead of in every per-file run, cutting a 1354-file suite's tests phase from about 53 to 39.5 minutes ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.1.0.md))
 - **v2.0.2** (December 2026) — coverage blobs are trimmed as each test file finishes, passing files' captured output is dropped, and per-file runs no longer build throwaway reports ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.2.md))
 - **v2.0.1** (December 2026) — the batched coverage merge reduces to one blob, fails with the batch's error instead of falling back to one huge merge, and prints progress per batch ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md))
-- **v2.0.0** (December 2026) — `coverage-index.json` defaults to a path table (`version: 2`, about 20× smaller), with `coverageIndexGranularity` / `coverageIndexPaths` options and reader helpers (breaking) ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md))
 
 ## 🚀 Key Features
 
