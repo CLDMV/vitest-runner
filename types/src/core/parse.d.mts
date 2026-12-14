@@ -17,7 +17,7 @@
  * are captured from the original coloured output.
  *
  * @param {string} output - Combined raw stdout + stderr from a vitest child process.
- * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the duration. A test's own stderr can carry a whole child-vitest summary after the real one.
+ * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the counts and duration. A test's own stderr can carry a whole child-vitest summary after the real one.
  * @returns {ParsedVitestResult}
  * @example
  * const result = parseVitestOutput(rawOutput);

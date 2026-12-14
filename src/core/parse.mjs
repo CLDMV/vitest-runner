@@ -40,7 +40,7 @@ import { stripAnsi } from "../utils/ansi.mjs";
  * are captured from the original coloured output.
  *
  * @param {string} output - Combined raw stdout + stderr from a vitest child process.
- * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the duration. A test's own stderr can carry a whole child-vitest summary after the real one.
+ * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the counts and duration. A test's own stderr can carry a whole child-vitest summary after the real one.
  * @returns {ParsedVitestResult}
  * @example
  * const result = parseVitestOutput(rawOutput);
@@ -61,9 +61,16 @@ export function parseVitestOutput(output, summaryOutput = output) {
 		errors: []
 	};
 
+	// The counts come from the run's own summary: the last "Test Files" line in the summary output
+	// (vitest's stdout) that has the "Tests" line right after it, as vitest prints them. A test that
+	// runs vitest itself and streams its output prints an earlier summary. Without such a pair, the
+	// first lines in the whole output are used.
+	const summaryStart = [...cleanSummary.matchAll(/^[ \t]*Test Files[ \t][^\n]*\n[ \t]*Tests[ \t]/gm)].at(-1)?.index;
+	const countsText = summaryStart === undefined ? cleanOutput : cleanSummary.slice(summaryStart);
+
 	// "Test Files  1 passed (1)" / "Test Files  1 failed | 2 passed (3)"
 	// The count patterns start only at the first digit of a run ((?<!\d)), so a long run of digits is read once.
-	const testFilesLineMatch = cleanOutput.match(/Test Files\s+(.+)/);
+	const testFilesLineMatch = countsText.match(/Test Files\s+(.+)/);
 	if (testFilesLineMatch) {
 		const line = testFilesLineMatch[1];
 		const passMatch = line.match(/(?<!\d)(\d+)\s+passed/);
@@ -74,7 +81,7 @@ export function parseVitestOutput(output, summaryOutput = output) {
 
 	// "Tests  82 passed (82)" / "Tests  2 failed | 4 passed (6)"
 	// Whitespace within the line only: \s* would let every blank line start a match, which is quadratic.
-	const testsLineMatch = cleanOutput.match(/^[ \t]*Tests[ \t]+(.+)$/m);
+	const testsLineMatch = countsText.match(/^[ \t]*Tests[ \t]+(.+)$/m);
 	if (testsLineMatch) {
 		const line = testsLineMatch[1];
 		const passMatch = line.match(/(?<!\d)(\d+)\s+passed/);
