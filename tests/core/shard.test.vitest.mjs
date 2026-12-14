@@ -561,6 +561,7 @@ describe("CLI parsing", () => {
 		expect(() => parseMergeArguments(["b/1", "--config", "--json"])).toThrow(/--config needs a value/);
 		expect(() => parseMergeArguments(["b/1", "--index-paths"])).toThrow(/needs a value/);
 		expect(parseMergeArguments(["b/1", "--coverage"]).args).toEqual([]);
+		expect(() => parseMergeArguments(["b/1", "-c=foo"])).toThrow(/use the long form/);
 		// A vitest option's value as a separate word would be taken for a shard directory.
 		expect(() => parseMergeArguments(["b/1", "--coverage.reportsDirectory", "out"])).toThrow(/--coverage.reportsDirectory=<value>/);
 	});

@@ -286,16 +286,22 @@ function resolveShardOption(opts) {
 	}
 	// A harness forwards --blobs-dir the same way it forwards --shard; vitest would reject it.
 	let blobsDir = opts.blobsDir;
+	/** @type {string | undefined} */
+	let argBlobsDir;
 	const rest = [];
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i];
 		if (arg === "--blobs-dir") {
 			const value = args[++i];
 			if (value === undefined || value.startsWith("-")) throw new TypeError("vitest-runner: --blobs-dir needs a directory");
-			blobsDir ??= value;
-		} else if (arg.startsWith("--blobs-dir=")) blobsDir ??= arg.slice("--blobs-dir=".length);
+			argBlobsDir = value;
+		} else if (arg.startsWith("--blobs-dir=")) argBlobsDir = arg.slice("--blobs-dir=".length);
 		else rest.push(arg);
 	}
+	if (argBlobsDir !== undefined && blobsDir !== undefined && path.resolve(blobsDir) !== path.resolve(argBlobsDir)) {
+		throw new TypeError(`vitest-runner: blobsDir ${blobsDir} and --blobs-dir ${argBlobsDir} disagree`);
+	}
+	blobsDir ??= argBlobsDir;
 	return { ...opts, vitestArgs: rest, shard, ...(blobsDir !== undefined && { blobsDir }) };
 }
 

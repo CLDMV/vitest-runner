@@ -402,6 +402,9 @@ describe("run({ shard }) + merge()", () => {
 		await expect(run({ cwd: FIXTURE, testDir: CASES, vitestArgs: ["--shard=1/5", "--blobs-dir"], json: true })).rejects.toThrow(
 			/--blobs-dir needs a directory/
 		);
+		await expect(
+			run({ cwd: FIXTURE, testDir: CASES, blobsDir: "a", vitestArgs: ["--shard=1/5", "--blobs-dir=b"], json: true })
+		).rejects.toThrow(/blobsDir a and --blobs-dir b disagree/);
 	}, 120_000);
 
 	it("rejects mergeReports: true on a shard, and conflicting shard values", async () => {

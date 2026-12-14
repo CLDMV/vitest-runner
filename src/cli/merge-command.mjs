@@ -111,7 +111,9 @@ export function parseMergeArguments(argv) {
 		// merge always runs with coverage.
 		else if (arg === "--coverage") continue;
 		else if (arg.startsWith("--") && inline !== undefined) out.args.push(arg);
-		else if (arg.startsWith("-")) {
+		else if (/^-[^-]/.test(arg)) {
+			throw new TypeError(`vitest-runner merge: unknown option ${arg}; use the long form of vitest options, as --<name>=<value>`);
+		} else if (arg.startsWith("-")) {
 			// A vitest flag's value written as a separate word would be read as a shard directory.
 			throw new TypeError(`vitest-runner merge: unknown option ${arg}; pass vitest options as ${arg}=<value>`);
 		} else out.blobs.push(arg);
