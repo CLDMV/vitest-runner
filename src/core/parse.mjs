@@ -83,10 +83,10 @@ export function parseVitestOutput(output) {
 		if (skipMatch) result.testsSkip = parseInt(skipMatch[1], 10);
 	}
 
-	// "Duration  Xs"
-	const durationMatch = cleanOutput.match(/Duration\s+([\d.]+)s/);
+	// "Duration  2.71s" or, for a short run, "Duration  284ms"
+	const durationMatch = cleanOutput.match(/Duration\s+([\d.]+)(ms|s)\b/);
 	if (durationMatch) {
-		result.duration = parseFloat(durationMatch[1]) * 1000;
+		result.duration = parseFloat(durationMatch[1]) * (durationMatch[2] === "ms" ? 1 : 1000);
 	}
 
 	// "N MB heap used"

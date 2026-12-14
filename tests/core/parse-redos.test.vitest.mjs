@@ -49,12 +49,20 @@ describe("parseVitestOutput on long runs of spaces, blank lines and digits", () 
 		const result = parseVitestOutput(
 			" Test Files  1 failed | 12 passed (13)\n      Tests  2 failed | 40 passed | 3 skipped (45)\n 128 MB heap used\n"
 		);
-		expect(result).toMatchObject({ testFilesFail: 1, testFilesPass: 12, testsFail: 2, testsPass: 40, testsSkip: 3 });
+		expect(result).toMatchObject({ testFilesFail: 1, testFilesPass: 12, testsFail: 2, testsPass: 40, testsSkip: 3, heapMb: 128 });
 	});
 
 	it("still finds a FAIL block whose path follows spaces and colour codes", () => {
 		const output = `Failed Tests\n FAIL  \x1B[2m  tests/a.test.vitest.mjs > x\nAssertionError: boom\n Test Files  1 failed (1)`;
 		const result = parseVitestOutput(output);
 		expect(result.errors.join("\n")).toContain("tests/a.test.vitest.mjs");
+	});
+});
+
+// Vitest prints a short run's duration in milliseconds ("Duration  284ms"), which the parse used to miss.
+describe("parseVitestOutput duration", () => {
+	it("reads a duration in milliseconds as well as in seconds", () => {
+		expect(parseVitestOutput("   Duration  284ms (transform 3ms)\n").duration).toBe(284);
+		expect(parseVitestOutput("   Duration  2.71s (tests 96%)\n").duration).toBe(2710);
 	});
 });
