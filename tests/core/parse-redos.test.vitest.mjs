@@ -72,6 +72,12 @@ describe("parseVitestOutput duration", () => {
 		expect(parseVitestOutput(output).duration).toBe(2450);
 	});
 
+	it("reads the duration from the summary output, not a child summary on stderr", () => {
+		const stdout = " Test Files  1 passed (1)\n   Start at  10:00:00\n   Duration  4.20s (tests 90%)\n";
+		const stderr = "stderr | a.test.vitest.mjs > x\n   Start at  10:00:02\n   Duration  88ms (tests 50%)\n";
+		expect(parseVitestOutput(`${stdout}\n${stderr}`, stdout).duration).toBe(4200);
+	});
+
 	it("ignores a Duration line a test wrote to stderr after the summary", () => {
 		// spawn.mjs parses stdout, then stderr, so a test's console.error lands after vitest's summary.
 		const output =

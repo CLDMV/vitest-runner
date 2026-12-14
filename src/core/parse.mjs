@@ -40,13 +40,15 @@ import { stripAnsi } from "../utils/ansi.mjs";
  * are captured from the original coloured output.
  *
  * @param {string} output - Combined raw stdout + stderr from a vitest child process.
+ * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the duration. A test's own stderr can carry a whole child-vitest summary after the real one.
  * @returns {ParsedVitestResult}
  * @example
  * const result = parseVitestOutput(rawOutput);
  * console.log(result.testsPass, result.testsFail);
  */
-export function parseVitestOutput(output) {
+export function parseVitestOutput(output, summaryOutput = output) {
 	const cleanOutput = stripAnsi(output);
+	const cleanSummary = summaryOutput === output ? cleanOutput : stripAnsi(summaryOutput);
 
 	const result = {
 		testFilesPass: 0,
@@ -84,11 +86,11 @@ export function parseVitestOutput(output) {
 	}
 
 	// "Duration  2.71s" or, for a short run, "Duration  284ms"
-	// The summary prints "Start at" on the line before "Duration". Taking the last such pair skips a
-	// Duration line a test logged (stdout or stderr) and an earlier summary from a vitest run a test
-	// started itself. Output without "Start at" falls back to the first Duration line, as before.
+	// The summary prints "Start at" on the line before "Duration". Taking the last such pair in the
+	// summary output skips a Duration line a test logged and an earlier summary from a vitest run a
+	// test started itself. Output without "Start at" falls back to the first Duration line, as before.
 	const durationMatch =
-		[...cleanOutput.matchAll(/^[ \t]*Start at[ \t][^\n]*\n[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1) ??
+		[...cleanSummary.matchAll(/^[ \t]*Start at[ \t][^\n]*\n[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1) ??
 		cleanOutput.match(/^[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/m);
 	if (durationMatch) {
 		result.duration = parseFloat(durationMatch[1]) * (durationMatch[2] === "ms" ? 1 : 1000);
