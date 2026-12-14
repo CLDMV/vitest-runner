@@ -250,10 +250,18 @@ function shardFailures(files, results, cwd) {
  * The vitest config a shard ran with, relative to its root, for `merge()` to default to.
  * @param {string} cwd
  * @param {string | undefined} vitestConfig
+ * @param {string[]} [vitestArgs] - Arguments passed through to vitest.
  * @returns {string | null}
  */
-function shardConfigPath(cwd, vitestConfig) {
-	return vitestConfig ? normalizeTestPath(path.resolve(cwd, vitestConfig), path.resolve(cwd)) : null;
+function shardConfigPath(cwd, vitestConfig, vitestArgs = []) {
+	// A --config passed through to vitest is the one vitest actually runs with.
+	let config = vitestConfig;
+	for (let i = 0; i < vitestArgs.length; i++) {
+		const arg = vitestArgs[i];
+		if (arg === "--config" || arg === "-c") config = vitestArgs[i + 1] ?? config;
+		else if (arg.startsWith("--config=")) config = arg.slice("--config=".length);
+	}
+	return config ? normalizeTestPath(path.resolve(cwd, config), path.resolve(cwd)) : null;
 }
 
 /**
@@ -657,7 +665,7 @@ async function runImpl(opts, scratchRoot) {
 				coverage: true,
 				failed: shardFailures(allTestFiles, coverageResults, cwd),
 				commit: await resolveCommit(cwd),
-				config: shardConfigPath(cwd, vitestConfig),
+				config: shardConfigPath(cwd, vitestConfig, vitestArgs),
 				blobs,
 				full: shard.index === 1 && blobs.length > 0,
 				provider: untested.info?.provider ?? null
@@ -973,7 +981,7 @@ async function runImpl(opts, scratchRoot) {
 			coverage: false,
 			failed: shardFailures(testFiles, results, cwd),
 			commit: await resolveCommit(cwd),
-			config: shardConfigPath(cwd, vitestConfig),
+			config: shardConfigPath(cwd, vitestConfig, vitestArgs),
 			blobs: [],
 			full: false
 		});

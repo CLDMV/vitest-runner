@@ -142,6 +142,20 @@ describe("run({ shard }) + merge()", () => {
 
 	it("records the shards' vitest config, and merge uses it when not given one", async () => {
 		expect((await readJson(path.join(WORK, "n2", "shard-1"), "shard-1-of-2.json")).config).toBe("vitest.config.mjs");
+		// A --config passed through to vitest is what the shard ran with, so that's what it records.
+		const passDir = path.join(WORK, "config-arg");
+		await run({
+			cwd: FIXTURE,
+			testDir: CASES,
+			shard: { index: 3, total: 5 },
+			blobsDir: passDir,
+			vitestArgs: [`--config=${CONFIG}`],
+			json: true,
+			workers: 1,
+			fsModuleCachePath: false,
+			scratchDir: path.join(WORK, "config-arg-scratch")
+		});
+		expect((await readJson(passDir, "shard-3-of-5.json")).config).toBe(path.relative(FIXTURE, CONFIG).split(path.sep).join("/"));
 		const coverageDir = path.join(WORK, "no-config", "coverage");
 		const result = await merge({
 			cwd: FIXTURE,
