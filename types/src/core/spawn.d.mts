@@ -70,7 +70,7 @@ export function runVitestDirect(opts: SpawnBaseOptions & {
  * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
@@ -86,6 +86,7 @@ export function runMergeReports(blobsDir: string, opts: SpawnBaseOptions & {
     quietOutput?: boolean;
     batchSize?: number;
     scratchDir?: string;
+    extraEnv?: Record<string, string>;
 }): Promise<{
     exitCode: number;
     output: string;

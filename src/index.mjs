@@ -53,6 +53,7 @@ import { createCoverageProgressTracker, noopProgressTracker } from "./core/progr
 import { printQuietCoverageFailureDetails, printMergeOutput, printCoverageSummary, resolveCoverageDir } from "./core/report.mjs";
 import {
 	writeCoverageIndex,
+	resolveCommit,
 	assertCoverageIndexOptions,
 	DEFAULT_COVERAGE_INDEX_GRANULARITY,
 	DEFAULT_COVERAGE_INDEX_PATHS
@@ -76,6 +77,7 @@ import {
 } from "./core/scratch.mjs";
 import { assertUnshareWorks, inPidNamespace, ISOLATE_ENV, isolationRequested, runIsolated, shouldIsolate } from "./core/isolate.mjs";
 import { showHelp } from "./cli/help.mjs";
+import { applyShard, assertShard, blobPrefix, extractShardArg, normalizeTestPath, writeManifest } from "./core/shard.mjs";
 import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from "./core/watchdog.mjs";
 
 /**
@@ -121,6 +123,7 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @property {boolean} [keepTmp=false] - Keep the run's scratch root instead of removing it on completion (normal exit, failure, or SIGINT/SIGTERM).
  * @property {boolean | "force"} [isolate] - Linux: run the whole suite in its own PID namespace, so a test's bad `kill` can only reach the run's own processes. The runner re-runs its own command line under `unshare -U --map-current-user -p -f --mount-proc` and returns that run's exit code; with `true` it's skipped when the process is already in a PID namespace (a container, a k3s pod), with `"force"` it re-runs anyway. Fails loudly when unprivileged namespaces aren't available. Defaults to `CLDMV_TEST_ISOLATE` (`1` or `force`). Can't be combined with `json`.
  * @property {string|false} [fsModuleCachePath] - Vitest 5+ `fsModuleCache` directory for every child, relative to `cwd` (or absolute). Takes precedence over `fsModuleCachePath` in the vitest config; a `--fsModuleCachePath` passthrough arg takes precedence over this. When unset, children use `<cwd>/node_modules/.vitest-cache` unless the resolved config (root or any project) sets a path. `false` adds nothing and leaves vitest's own setting in place.
+ * @property {{ index: number, total: number } | string} [shard] - Run one slice of the suite: shard `index` (1-based) of `total`, or a `"k/n"` string. Every shard sorts the full discovered list the same way and takes every `total`-th file, so the shards together run each file once. Every shard writes a `shard-<k>-of-<n>.json` manifest (the full list's digest, the files it ran and which failed) into `blobsDir`, which it clears first; a coverage shard leaves its blobs there too, for `merge()` (it implies `mergeReports: false`, and passing `mergeReports: true` throws; a shard never checks coverage thresholds). `check()` verifies a plain sharded run's manifests. A `--shard k/n` in `vitestArgs` is taken out and used the same way.
  * @property {object[] | null} [_testResultsOverride=null] - @internal Inject pre-built results to bypass discovery and spawn (for testing final-report render paths).
  */
 
@@ -185,6 +188,8 @@ export async function run(opts) {
 		return 0;
 	}
 
+	opts = resolveShardOption(opts);
+
 	if (shouldIsolate(isolationRequested(opts.isolate), { namespaced: inPidNamespace })) {
 		if (process.platform !== "linux")
 			throw new Error(`vitest-runner: isolation (isolate / ${ISOLATE_ENV}=1) needs Linux; this is ${process.platform}.`);
@@ -226,6 +231,42 @@ export async function run(opts) {
 			await removeScratchRoot(scratchRoot);
 		}
 	}
+}
+
+/**
+ * The files a shard ran that didn't pass: a failing exit code, or no result at
+ * all (the runner itself failed to run the file).
+ * @param {string[]} files
+ * @param {Array<{ file: string, code: number }>} results
+ * @param {string} cwd
+ * @returns {string[]} Normalized paths.
+ */
+function shardFailures(files, results, cwd) {
+	const passed = new Set(results.filter((r) => r.code === 0).map((r) => normalizeTestPath(r.file, cwd)));
+	return files.map((f) => normalizeTestPath(f, cwd)).filter((f) => !passed.has(f));
+}
+
+/**
+ * Take `--shard` out of `vitestArgs`, check the `shard` option and its
+ * conflicts, and return the options with `shard` as `{ index, total }`.
+ * @param {RunOptions} opts
+ * @returns {RunOptions}
+ * @throws {TypeError}
+ */
+function resolveShardOption(opts) {
+	const { args, shard: argShard } = extractShardArg(opts.vitestArgs ?? []);
+	const optShard = opts.shard === undefined ? undefined : assertShard(opts.shard);
+	if (argShard && optShard && (argShard.index !== optShard.index || argShard.total !== optShard.total)) {
+		throw new TypeError(
+			`vitest-runner: shard ${optShard.index}/${optShard.total} and --shard ${argShard.index}/${argShard.total} disagree`
+		);
+	}
+	const shard = optShard ?? argShard;
+	if (!shard) return opts;
+	if (opts.mergeReports === true) {
+		throw new TypeError("vitest-runner: a shard can't merge its own coverage (mergeReports: true); merge the shards with merge()");
+	}
+	return { ...opts, vitestArgs: args, shard };
 }
 
 /**
@@ -287,7 +328,6 @@ async function runImpl(opts, scratchRoot) {
 		workers = parseInt(process.env.VITEST_WORKERS ?? "4", 10),
 		worstCoverageCount = 10,
 		blobsDir: blobsDirOpt,
-		mergeReports = true,
 		mergeBatchSize,
 		coverageIndex = true,
 		coverageIndexGranularity = DEFAULT_COVERAGE_INDEX_GRANULARITY,
@@ -312,6 +352,10 @@ async function runImpl(opts, scratchRoot) {
 	const mergeMaxOldSpaceMb =
 		opts.mergeMaxOldSpaceMb ?? (process.env.VITEST_MERGE_HEAP_MB ? parseInt(process.env.VITEST_MERGE_HEAP_MB, 10) : maxOldSpaceMb);
 	const emitTextOutput = !json;
+	/** Already `{ index, total }` here (see resolveShardOption). */
+	const shard = /** @type {import("./core/shard.mjs").Shard | undefined} */ (opts.shard);
+	// A shard leaves its blobs for merge() (see resolveShardOption).
+	const mergeReports = shard ? false : (opts.mergeReports ?? true);
 
 	// Resolve vitest binary and config
 	const vitestBin = resolveBin(cwd, "vitest", "vitest");
@@ -365,7 +409,7 @@ async function runImpl(opts, scratchRoot) {
 		await Promise.all([fs.rm(blobsDir, { recursive: true, force: true }), fs.rm(coverageTmpBase, { recursive: true, force: true })]);
 		await Promise.all([fs.mkdir(blobsDir, { recursive: true }), fs.mkdir(coverageTmpBase, { recursive: true })]);
 
-		const allTestFiles = await discoverVitestFiles({
+		const discoveredFiles = await discoverVitestFiles({
 			cwd,
 			testDir,
 			testPatterns,
@@ -374,9 +418,12 @@ async function runImpl(opts, scratchRoot) {
 			earlyRunPatterns,
 			exclude
 		});
-		const filterConflicts = computeFilterConflicts(allTestFiles);
+		// Vitest's own filter sees every file on disk, so conflicts are worked out over the full list.
+		const filterConflicts = computeFilterConflicts(discoveredFiles);
+		const sharded = shard ? applyShard(discoveredFiles, shard, cwd) : null;
+		const allTestFiles = sharded ? sharded.files : discoveredFiles;
 
-		if (allTestFiles.length === 0) {
+		if (discoveredFiles.length === 0) {
 			const noTestsMessage =
 				testPatterns.length > 0 ? `❌ No Vitest test files found matching: ${testPatterns.join(", ")}` : "❌ No Vitest test files found";
 			if (emitTextOutput) console.log(noTestsMessage);
@@ -411,6 +458,11 @@ async function runImpl(opts, scratchRoot) {
 		const suppressPerFileCoverageOutput = coverageQuiet || suppressFileOutput || json;
 		const showCoverageProgress = coverageQuiet && !json;
 
+		if (sharded && emitTextOutput) {
+			console.log(
+				`\n🧩 Shard ${shard.index}/${shard.total}: ${allTestFiles.length} of ${sharded.list.length} test files (list ${sharded.digest.slice(0, 19)}…)`
+			);
+		}
 		if (!coverageQuiet && !suppressFileOutput && emitTextOutput) {
 			console.log(`\n🧪 Running ${allTestFiles.length} test files for coverage (blob + merge mode)`);
 			console.log(`⚙️  Workers: ${workers} (${soloFiles.length} solo first, then parallel)`);
@@ -430,7 +482,8 @@ async function runImpl(opts, scratchRoot) {
 		// blob keeps every coverage entry, so untested files still reach the report:
 		// the untested-files blob when it was written (see below), else the first
 		// per-file blob trimmed.
-		let fullBlobClaimed = false;
+		// In a shard only shard 1 keeps a full blob; merge() needs exactly one.
+		let fullBlobClaimed = Boolean(shard && shard.index !== 1);
 		/** Extra per-file args and env when the per-file runs skip coverage-v8's untested-file pass. */
 		let testedOnlyArgs = [];
 		let testedOnlyEnv = {};
@@ -441,7 +494,7 @@ async function runImpl(opts, scratchRoot) {
 		 * @returns {Promise<void>}
 		 */
 		const runCoverageFile = async (filePath) => {
-			const blobPath = path.join(blobsDir, `run-${blobIndex}.blob`);
+			const blobPath = path.join(blobsDir, `${shard ? blobPrefix(shard) : ""}run-${blobIndex}.blob`);
 			blobIndex++;
 			blobEntries.push({ blob: blobPath, testFile: filePath });
 
@@ -524,7 +577,7 @@ async function runImpl(opts, scratchRoot) {
 		// per-file .blob counts below are unchanged; vitest --mergeReports reads
 		// every file in blobsDir. With vitest 5 and the v8 provider, the per-file
 		// runs then skip coverage-v8's untested-file pass.
-		const untestedBlob = path.join(blobsDir, "untested.json");
+		const untestedBlob = path.join(blobsDir, `${shard ? blobPrefix(shard) : ""}untested.json`);
 		const untested = await runUntestedCoverage({
 			...spawnBase,
 			maxOldSpaceMb,
@@ -534,7 +587,9 @@ async function runImpl(opts, scratchRoot) {
 			infoFile: path.join(scratchRoot, "coverage-info.json")
 		});
 		if (untested.ok) {
-			blobEntries.push({ blob: untestedBlob });
+			// Every shard runs it (its info decides the tested-only provider); only shard 1 keeps the blob.
+			if (shard && shard.index !== 1) await fs.rm(untestedBlob, { force: true }).catch(() => {});
+			else blobEntries.push({ blob: untestedBlob });
 			fullBlobClaimed = true;
 			const coverageV8 = canSkipUntestedPass(untested.info) ? resolveCoverageV8(cwd) : null;
 			if (coverageV8) {
@@ -574,7 +629,31 @@ async function runImpl(opts, scratchRoot) {
 		progress.finish();
 
 		const blobFiles = (await fs.readdir(blobsDir).catch(() => [])).filter((f) => f.endsWith(".blob"));
-		if (blobFiles.length === 0) {
+
+		if (sharded) {
+			const present = new Set(await fs.readdir(blobsDir).catch(() => []));
+			const blobs = blobEntries
+				.filter((e) => present.has(path.basename(e.blob)))
+				.map((e) => ({ blob: path.basename(e.blob), ...(e.testFile !== undefined && { testFile: normalizeTestPath(e.testFile, cwd) }) }));
+			const manifestPath = await writeManifest(blobsDir, {
+				index: shard.index,
+				total: shard.total,
+				root: cwd,
+				digest: sharded.digest,
+				list: sharded.list,
+				files: allTestFiles.map((f) => normalizeTestPath(f, cwd)),
+				coverage: true,
+				failed: shardFailures(allTestFiles, coverageResults, cwd),
+				commit: await resolveCommit(cwd),
+				blobs,
+				full: shard.index === 1 && blobs.length > 0,
+				provider: untested.info?.provider ?? null
+			});
+			if (emitTextOutput && !coverageQuiet && !suppressFileOutput)
+				console.log(chalk.dim(`🧩 Shard manifest: ${path.relative(cwd, manifestPath)}`));
+		}
+
+		if (blobFiles.length === 0 && !(sharded && allTestFiles.length === 0)) {
 			const message = "❌ No coverage blobs were generated — coverage report cannot be produced";
 			if (emitTextOutput) console.error(message);
 			if (json) {
@@ -679,6 +758,7 @@ async function runImpl(opts, scratchRoot) {
 			return {
 				exitCode,
 				mode: "coverage",
+				...(sharded && { shard: { ...shard, files: allTestFiles.length, of: sharded.list.length, digest: sharded.digest } }),
 				options: {
 					cwd,
 					testDir,
@@ -722,10 +802,26 @@ async function runImpl(opts, scratchRoot) {
 	}
 
 	// ─── STANDARD (NON-COVERAGE) MODE ────────────────────────────────────────────
-	const testFiles = await discoverVitestFiles({ cwd, testDir, testPatterns, testListFile, testFilePattern, earlyRunPatterns, exclude });
-	const filterConflicts = computeFilterConflicts(testFiles);
+	const discoveredFiles = await discoverVitestFiles({
+		cwd,
+		testDir,
+		testPatterns,
+		testListFile,
+		testFilePattern,
+		earlyRunPatterns,
+		exclude
+	});
+	const filterConflicts = computeFilterConflicts(discoveredFiles);
+	const sharded = shard ? applyShard(discoveredFiles, shard, cwd) : null;
+	const testFiles = sharded ? sharded.files : discoveredFiles;
+	// A plain shard leaves only its manifest there, for check().
+	const shardDir = sharded ? path.resolve(cwd, blobsDirOpt ?? ".vitest-coverage-blobs") : null;
+	if (shardDir) {
+		await fs.rm(shardDir, { recursive: true, force: true });
+		await fs.mkdir(shardDir, { recursive: true });
+	}
 
-	if (testFiles.length === 0) {
+	if (discoveredFiles.length === 0) {
 		const noTestsMessage =
 			testPatterns.length > 0 ? `❌ No Vitest test files found matching: ${testPatterns.join(", ")}` : "❌ No Vitest test files found";
 		if (emitTextOutput) console.log(noTestsMessage);
@@ -757,6 +853,11 @@ async function runImpl(opts, scratchRoot) {
 	const scriptStartTime = Date.now();
 	const scriptStartTimeFormatted = new Date().toLocaleTimeString("en-US", { hour12: false });
 
+	if (sharded && emitTextOutput) {
+		console.log(
+			`\n🧩 Shard ${shard.index}/${shard.total}: ${testFiles.length} of ${sharded.list.length} test files (list ${sharded.digest.slice(0, 19)}…)`
+		);
+	}
 	if (emitTextOutput && !suppressFileOutput && testPatterns.length > 0) {
 		console.log(`\n🧪 Running ${testFiles.length} test files matching: ${testPatterns.join(", ")}`);
 	} else if (emitTextOutput && !suppressFileOutput) {
@@ -847,6 +948,23 @@ async function runImpl(opts, scratchRoot) {
 	const totalTestsSkip = results.reduce((s, r) => s + (r.testsSkip || 0), 0);
 	const totalDuration = results.reduce((s, r) => s + r.duration, 0);
 	const failedFiles = results.filter((r) => r.code !== 0);
+
+	if (sharded && shardDir) {
+		const manifestPath = await writeManifest(shardDir, {
+			index: shard.index,
+			total: shard.total,
+			root: cwd,
+			digest: sharded.digest,
+			list: sharded.list,
+			files: testFiles.map((f) => normalizeTestPath(f, cwd)),
+			coverage: false,
+			failed: shardFailures(testFiles, results, cwd),
+			commit: await resolveCommit(cwd),
+			blobs: [],
+			full: false
+		});
+		if (emitTextOutput && !suppressFileOutput) console.log(chalk.dim(`🧩 Shard manifest: ${path.relative(cwd, manifestPath)}`));
+	}
 	const passedFiles = results.filter((r) => r.code === 0);
 	const exitCode = failedFiles.length > 0 ? 1 : 0;
 	const scriptMemory = process.memoryUsage();
@@ -860,6 +978,7 @@ async function runImpl(opts, scratchRoot) {
 		return {
 			exitCode,
 			mode: "standard",
+			...(sharded && { shard: { ...shard, files: testFiles.length, of: sharded.list.length, digest: sharded.digest } }),
 			options: {
 				cwd,
 				testDir,
@@ -1046,3 +1165,15 @@ export {
 	liveChildCount,
 	resolveFileTimeouts
 } from "./core/watchdog.mjs";
+export { merge } from "./core/merge-shards.mjs";
+export {
+	check,
+	parseShard,
+	sortForShards,
+	selectShard,
+	listDigest,
+	checkManifests,
+	readManifests,
+	SHARD_MANIFEST_VERSION,
+	SHARD_MANIFEST_PATTERN
+} from "./core/shard.mjs";

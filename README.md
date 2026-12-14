@@ -114,6 +114,7 @@ vitest-runner [OPTIONS] [PATTERNS...]
 | `--no-top-summary`                              | Hide `TOP MEMORY USERS` and `TOP DURATION` summary sections                                                                                                   |
 | `--json`                                        | Print a JSON run report (no runner text output)                                                                                                               |
 | `--blobs-dir <path>`                            | Directory for per-file coverage blobs (default: `.vitest-coverage-blobs`, relative to `cwd`)                                                                  |
+| `--shard <k/n>`                                 | Run shard `k` of `n`, writing a manifest to `--blobs-dir`; see [Sharding across CI jobs](#sharding-across-ci-jobs)                                            |
 | `--no-merge-reports`                            | Produce the coverage blobs but skip the merge and summary, leaving them in `--blobs-dir` for an external merge step                                           |
 | `--no-coverage-index`                           | Don't write `coverage-index.json` after a coverage run; see [Coverage index](#coverage-index)                                                                 |
 | `--coverage-index-granularity <function\|file>` | Per-function (default) or per-source-file lists in `coverage-index.json`; see [Coverage index](#coverage-index)                                               |
@@ -570,6 +571,47 @@ await writeCoverageIndexFromBlobs({ blobsDir: [".coverage-blobs/node", ".coverag
 
 If the only reason for the external merge is to give it more heap, `mergeMaxOldSpaceMb` (CLI `--merge-heap-mb`, env `VITEST_MERGE_HEAP_MB`) sets the merge's heap on its own, and the runner's merge writes the index itself.
 
+### Sharding across CI jobs
+
+A long suite can be split across several CI jobs. Each job runs the same command with `--shard k/n` (API: `shard: { index, total }`).
+
+- **Same list in every shard:** every shard discovers the files itself and sorts the full list by its normalized relative path, comparing code units, so no locale or filesystem order is involved.
+- **Round-robin split:** the file at position `i` in that list goes to shard `(i mod n) + 1`.
+- **Solo files:** files matching `earlyRunPatterns` still run solo first inside their shard.
+- **Manifest:** every shard clears `--blobs-dir` and writes `shard-<k>-of-<n>.json` there. It holds the full list and its digest, the commit, the files the shard ran and which of them failed. Shards that share a checkout (or run one after another in it) each need their own `--blobs-dir`.
+- **Coverage shards** also leave their blobs in that directory, and never merge or check thresholds themselves. Only shard 1 keeps the untested-files blob, so those files reach the merge once.
+
+Through a repo's own harness that forwards flags to `run()` as `vitestArgs`, use the `--shard=k/n` form, so the value isn't read as a test pattern. The runner takes it out of `vitestArgs` and never hands it to vitest, which has a `--shard` of its own.
+
+Combine coverage shards in one job, with the same checkout and install:
+
+```bash
+vitest-runner merge blobs/1 blobs/2 blobs/3   # or one directory the shard artifacts were collected into
+```
+
+Pass `merge` the same `--coverage.*` options the shards ran with (for example `--coverage.reportsDirectory=…`), always in the `--option=value` form; a shard's manifest doesn't record them. To run test files whose path contains `merge` or `check`, write the pattern as `./merge` or `./check`, since a bare first argument `merge` or `check` starts the subcommand.
+
+`merge` refuses to merge unless:
+
+- every shard from 1 to `n` is there exactly once;
+- all of them ran on the same commit and split the same list (same digest);
+- the files they ran add up to that list, with no gaps and no file run twice.
+
+When a check fails, it names the files and shards involved. Otherwise it runs the same batched merge as an unsharded run, prints the summary and the worst-coverage table, writes `coverage-index.json`, and exits non-zero on a threshold failure or a failed test file in any shard. The result is the same `coverage-summary.json` and coverage index an unsharded run gives.
+
+- **Different paths:** shards that ran in a different directory (another runner's workspace) have their paths moved onto this checkout.
+- **`--extra <file…>`** adds istanbul `coverage-final.json` maps, such as browser coverage, before the summary and thresholds. Their paths can be relative, under this checkout, or under another checkout of the same repo (one foreign root per map). A path that doesn't name a file in this checkout fails the merge. `--extra` takes one file and can be repeated.
+- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`).
+- **Other options:** `--worst`, `--no-index`, `--index-granularity`, `--index-paths`, `--batch`, `--heap`, `--config` and `--conditions` work as their `run()` counterparts do.
+
+API: `merge({ blobs, extra, thresholds, worst, index: { granularity, paths } | false, batch, heap, config, args, conditions, json })`.
+
+Plain (no coverage) shards are checked without merging. Run the check job even when a shard job failed, so a missing or failed shard can't pass:
+
+```bash
+vitest-runner check blobs/1 blobs/2 blobs/3   # API: check({ dirs })
+```
+
 ---
 
 ## 📋 Test list files
@@ -645,9 +687,12 @@ src/
     untested-coverage.mjs ← the once-per-run untested-files blob
     coverage-info-reporter.mjs ← reporter that records the coverage provider and Vitest version
     coverage-v8-tested-only.mjs ← coverage-v8 without its untested-file pass, for the per-file runs
+    shard.mjs          ← --shard: the shared sort, the round-robin split, manifests and check()
+    merge-shards.mjs   ← merge(): one coverage report from several shards' blobs
   cli/
     args.mjs           ← parseArguments
     help.mjs           ← showHelp
+    merge-command.mjs  ← the merge and check subcommands
 ```
 
 `src/` is not published — only `dist/` (the CLI included, at `dist/bin/`) and `types/` ship (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.

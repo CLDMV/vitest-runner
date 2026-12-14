@@ -33,6 +33,9 @@ Runs each test file in its own Vitest process to avoid OOM issues.
 
 ${chalk.bold("USAGE:")}
   vitest-runner [OPTIONS] [PATTERNS]
+  vitest-runner merge <dir...> [OPTIONS]   Merge --shard coverage runs (see merge --help)
+  vitest-runner check <dir...>             Check a plain --shard run's manifests (see check --help)
+  (To run test files matching "merge" or "check", write the pattern as ./merge or ./check.)
 
 ${chalk.bold("SPECIAL FLAGS:")}
   --test-list <file>      Run only the files listed in a JSON array file
@@ -49,6 +52,11 @@ ${chalk.bold("SPECIAL FLAGS:")}
   --json                  Emit JSON summary output instead of text logs
   --blobs-dir <path>      Directory for per-file coverage blobs (default: .vitest-coverage-blobs)
   --no-merge-reports      Leave coverage blobs in --blobs-dir without merging (for an external merge)
+  --shard <k/n>           Run shard k of n: every shard sorts the full list the same way and takes
+                         every n-th file. Each shard clears --blobs-dir and writes a manifest
+                         there (a coverage shard its blobs too), so shards sharing a checkout
+                         need their own --blobs-dir. Merge coverage shards with
+                         vitest-runner merge <dir...>; check plain ones with vitest-runner check
   --no-coverage-index     Don't write coverage-index.json (which tests reach which source functions)
   --coverage-index-granularity <function|file>
                          coverage-index.json per source function (default) or one list per source file
@@ -125,6 +133,10 @@ ${chalk.bold("ENVIRONMENT VARIABLES:")}
 
   # Coverage with quiet output + progress bar
   vitest-runner --coverage --coverage-quiet
+
+  # Coverage split across 3 CI jobs, then merged in a fourth
+  vitest-runner --coverage --shard 2/3 --blobs-dir blobs/2
+  vitest-runner merge blobs/1 blobs/2 blobs/3
 
   # Custom heap and workers
   VITEST_HEAP_MB=8192 vitest-runner --workers 2 src/tests/heavy

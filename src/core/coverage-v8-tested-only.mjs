@@ -33,12 +33,16 @@
  * The coverage-v8 to load comes from `VITEST_RUNNER_COVERAGE_V8` (set by the
  * runner to the project's own copy), else it is resolved from the working
  * directory.
+ *
+ * `merge()` with `thresholds: false` loads it for the final merge too, with
+ * `VITEST_RUNNER_COVERAGE_THRESHOLDS=off`: the merge never generates coverage,
+ * so only the threshold check changes.
  */
 
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { COVERAGE_V8_ENV } from "./untested-coverage.mjs";
+import { COVERAGE_THRESHOLDS_ENV, COVERAGE_V8_ENV } from "./untested-coverage.mjs";
 
 const target = process.env[COVERAGE_V8_ENV] || createRequire(path.join(process.cwd(), "package.json")).resolve("@vitest/coverage-v8");
 const { default: v8 } = await import(pathToFileURL(target).href);
@@ -54,6 +58,7 @@ export default Object.assign(Object.create(v8), {
 		const provider = await v8.getProvider.call(this);
 		const generateCoverage = provider.generateCoverage.bind(provider);
 		provider.generateCoverage = () => generateCoverage({ allTestsRun: false });
+		if (process.env[COVERAGE_THRESHOLDS_ENV] === "off") provider.reportThresholds = async () => {};
 		return provider;
 	}
 });

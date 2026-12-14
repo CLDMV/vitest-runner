@@ -22,6 +22,7 @@ export function run(opts: RunOptions): Promise<number | object>;
 export { formatDuration } from "./utils/duration.mjs";
 export { buildNodeOptions } from "./utils/env.mjs";
 export { makeRunTmpDir } from "./core/scratch.mjs";
+export { merge } from "./core/merge-shards.mjs";
 export type PerFileHeapOverride = {
     /**
      * - Substring matched against the normalised file path.
@@ -174,6 +175,13 @@ export type RunOptions = {
      */
     fsModuleCachePath?: string | false;
     /**
+     * - Run one slice of the suite: shard `index` (1-based) of `total`, or a `"k/n"` string. Every shard sorts the full discovered list the same way and takes every `total`-th file, so the shards together run each file once. Every shard writes a `shard-<k>-of-<n>.json` manifest (the full list's digest, the files it ran and which failed) into `blobsDir`, which it clears first; a coverage shard leaves its blobs there too, for `merge()` (it implies `mergeReports: false`, and passing `mergeReports: true` throws; a shard never checks coverage thresholds). `check()` verifies a plain sharded run's manifests. A `--shard k/n` in `vitestArgs` is taken out and used the same way.
+     */
+    shard?: {
+        index: number;
+        total: number;
+    } | string;
+    /**
      * -
      */
     _testResultsOverride?: object[] | null;
@@ -189,3 +197,4 @@ export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cac
 export { DEFAULT_MERGE_BATCH_SIZE, resolveMergeBatchSize } from "./core/merge-batches.mjs";
 export { COVERAGE_INDEX_FILENAME, COVERAGE_INDEX_VERSION, COVERAGE_INDEX_VERSION_2, COVERAGE_INDEX_GRANULARITIES, COVERAGE_INDEX_PATHS, readCoverageIndex, coverageIndexTests, writeCoverageIndexFromBlobs } from "./core/coverage-index.mjs";
 export { DEFAULT_FILE_IDLE_TIMEOUT_MS, DEFAULT_FILE_TIMEOUT_MS, killChildProcessGroups, liveChildCount, resolveFileTimeouts } from "./core/watchdog.mjs";
+export { check, parseShard, sortForShards, selectShard, listDigest, checkManifests, readManifests, SHARD_MANIFEST_VERSION, SHARD_MANIFEST_PATTERN } from "./core/shard.mjs";

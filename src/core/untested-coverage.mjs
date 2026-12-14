@@ -41,6 +41,9 @@ import { COVERAGE_INFO_ENV } from "./coverage-info-reporter.mjs";
 /** Env var naming the `@vitest/coverage-v8` entry file coverage-v8-tested-only.mjs wraps. */
 export const COVERAGE_V8_ENV = "VITEST_RUNNER_COVERAGE_V8";
 
+/** Env var that, set to `off`, makes coverage-v8-tested-only.mjs skip the threshold check (used by `merge({ thresholds: false })`). */
+export const COVERAGE_THRESHOLDS_ENV = "VITEST_RUNNER_COVERAGE_THRESHOLDS";
+
 /** A test-file filter that matches no test file. */
 export const NO_TESTS_FILTER = "__vitest_runner_untested_files_only__";
 
