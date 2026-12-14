@@ -22,7 +22,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
 
 const override = vi.hoisted(() => ({ reduce: null }));
 
@@ -67,10 +67,17 @@ beforeAll(async () => {
 
 	// Node's resolver also walks the temp folder's ancestors: these rows need none of them to
 	// provide the coverage packages (a TMPDIR inside a project would).
-	expect(
-		() => createRequire(path.join(root, "package.json")).resolve("@vitest/istanbul-lib-coverage"),
-		`${root} sees an installed @vitest/istanbul-lib-coverage; point TMPDIR outside any project`
-	).toThrow();
+	// Checked in a child process: a failed resolve here would leave Node's package.json cache
+	// saying "missing" for paths the rows create next.
+	const found = spawnSync(
+		process.execPath,
+		[
+			"-e",
+			'for (const n of ["@vitest/istanbul-lib-coverage", "@vitest/coverage-v8", "@vitest/coverage-istanbul"]) { try { require.resolve(n); console.log(n); } catch {} }'
+		],
+		{ cwd: root, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } }
+	).stdout.trim();
+	expect(found, `${root} sees an installed ${found}; point TMPDIR outside any project`).toBe("");
 });
 
 afterAll(async () => {
