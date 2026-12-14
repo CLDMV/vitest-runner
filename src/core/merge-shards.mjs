@@ -351,7 +351,12 @@ export async function merge(opts) {
 		if (extraFiles.length > 0) {
 			const vitestPkg = findVitestPackage(vitestBin);
 			if (!vitestPkg) return fail(["can't find the installed vitest package to write the extra coverage blobs"]);
-			const { flatted, libCoverage } = await loadBlobLibraries(vitestPkg.dir);
+			const { flatted, libCoverage } = await loadBlobLibraries(vitestPkg.dir, { cwd });
+			if (!libCoverage) {
+				return fail([
+					"can't find @vitest/istanbul-lib-coverage to read the --extra maps: install @vitest/coverage-v8 (or @vitest/coverage-istanbul) next to vitest"
+				]);
+			}
 			for (const [i, file] of extraFiles.entries()) {
 				const { map, kept, dropped } = await readExtraMap(file, cwd);
 				const coverage = libCoverage.createCoverageMap(map).toJSON();

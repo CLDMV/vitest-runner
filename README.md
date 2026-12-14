@@ -14,18 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.2.0 (December 2026)
+### Latest: v2.2.1 (December 2026)
 
-- **Shard a run across CI jobs** — `--shard k/n` runs one round-robin shard of the suite and writes a manifest beside its coverage blobs. `vitest-runner merge` checks that every shard ran on the same commit and covered the whole list, then merges their coverage into the same report, coverage index and threshold result an unsharded run gives; `vitest-runner check` does the same checks for plain shards ([#213](https://github.com/CLDMV/vitest-runner/pull/213)).
-- **Output parsing fixes** — vitest's output is parsed in linear time, sub-second durations are read instead of showing 0, and test counts come from the run's own summary rather than a nested vitest run's ([#215](https://github.com/CLDMV/vitest-runner/pull/215), [#216](https://github.com/CLDMV/vitest-runner/pull/216)).
-- [View full v2.2.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.0.md)
+- **`flatted` is a dependency** — coverage runs in a project without a hoisted `flatted` (no eslint, say) quietly skipped `coverage-index.json` and blob trimming, and failed the batched merge over 50 test files (since v1.8.1). The runner now installs `flatted` itself ([#218](https://github.com/CLDMV/vitest-runner/issues/218)).
+- [View full v2.2.1 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.1.md)
 
 ### Recent Releases
 
+- **v2.2.0** (December 2026) — `--shard k/n` splits a run across CI jobs, and `vitest-runner merge` / `check` combine the shards; output parsing runs in linear time and reads sub-second durations and the run's own test counts ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.0.md))
 - **v2.1.0** (December 2026) — untested `coverage.include` files are added to coverage once per run instead of in every per-file run, cutting a 1354-file suite's tests phase from about 53 to 39.5 minutes ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.1.0.md))
 - **v2.0.2** (December 2026) — coverage blobs are trimmed as each test file finishes, passing files' captured output is dropped, and per-file runs no longer build throwaway reports ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.2.md))
 - **v2.0.1** (December 2026) — the batched coverage merge reduces to one blob, fails with the batch's error instead of falling back to one huge merge, and prints progress per batch ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.1.md))
-- **v2.0.0** (December 2026) — `coverage-index.json` defaults to a path table (`version: 2`, about 20× smaller), with `coverageIndexGranularity` / `coverageIndexPaths` options and reader helpers (breaking) ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.0.0.md))
 
 ## 🚀 Key Features
 
@@ -438,7 +437,7 @@ When there are more blobs than `mergeBatchSize` (default `50`, CLI `--merge-batc
 
 - At or below the batch size nothing changes: one `vitest --mergeReports` over `blobsDir`.
 - The reduced blobs are written under the run's scratch directory (see `scratchDir`) and removed on every exit path. `blobsDir` itself is never modified by the reduction.
-- A reduced blob uses the installed Vitest's own `flatted` and `@vitest/istanbul-lib-coverage`, in the same layout the blob reporter writes. The layout is verified for Vitest 5.x. With any other Vitest major, or a blob that doesn't have that layout, the runner prints a warning and falls back to the single merge.
+- A reduced blob is written with `flatted` (a dependency of the runner; Vitest bundles its own copy) and the `@vitest/istanbul-lib-coverage` installed with Vitest or its coverage provider, in the same layout the blob reporter writes. The layout is verified for Vitest 5.x. With any other Vitest major, a blob that doesn't have that layout, or no `@vitest/istanbul-lib-coverage` to be found, the runner prints a warning and falls back to the single merge.
 - If a batch fails for any other reason (a batch process running out of heap, say), the merge fails with that batch's error and a hint to raise `mergeMaxOldSpaceMb` or lower `mergeBatchSize`. It doesn't fall back to one merge of every blob, which would only run out of memory too.
 - Each finished batch prints a progress line (`🧩 Merge round 1: batch 7/28 done (350/1354 blobs)`), and a line marks the start of the final merge, so a long merge keeps producing output for stall watchdogs. With `--coverage-quiet` or `json` these lines go to stderr.
 - `runMergeReports(blobsDir, opts)` takes the same `batchSize` (and an optional `scratchDir`, defaulting to a directory next to `blobsDir`) when called directly.
@@ -603,7 +602,7 @@ When a check fails, it names the files and shards involved. Otherwise it runs th
 
 - **Different paths:** shards that ran in a different directory (another runner's workspace) have their paths moved onto this checkout.
 - **`--extra <file…>`** adds istanbul `coverage-final.json` maps, such as browser coverage, before the summary and thresholds. Their paths can be relative, under this checkout, or under another checkout of the same repo (one foreign root per map). A path that doesn't name a file in this checkout fails the merge. `--extra` takes one file and can be repeated.
-- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`). It and `--extra` need vitest 5, and `merge` refuses them on another major.
+- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`). `--extra` needs `@vitest/istanbul-lib-coverage`, which `@vitest/coverage-v8` or `@vitest/coverage-istanbul` installs; without it the merge fails with a problem naming the package. It and `--extra` need vitest 5, and `merge` refuses them on another major.
 - **Other options:** `--worst`, `--no-index`, `--index-granularity`, `--index-paths`, `--batch`, `--heap`, `--config` and `--conditions` work as their `run()` counterparts do.
 
 API: `merge({ blobs, extra, thresholds, worst, index: { granularity, paths } | false, batch, heap, config, args, conditions, json })`.

@@ -427,6 +427,10 @@ export async function runMergeReports(blobsDir, opts) {
 			progress
 		});
 
+		if (!reduced.ok && reduced.missingLib) {
+			log(`⚠️  can't merge coverage in batches (${reduced.message}). Merging all ${blobFiles.length} blobs in one process.`);
+			return withNotes(await spawnMergeReports(blobsDir, opts));
+		}
 		if (!reduced.ok && reduced.unsupported) {
 			log(`⚠️  blob layout not supported (${reduced.message}). Merging all ${blobFiles.length} blobs in one process.`);
 			return withNotes(await spawnMergeReports(blobsDir, opts));

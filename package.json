@@ -1,6 +1,6 @@
 {
 	"name": "@cldmv/vitest-runner",
-	"version": "2.2.0",
+	"version": "2.2.1",
 	"description": "Sequential Vitest runner to avoid OOM issues with large test suites",
 	"type": "module",
 	"main": "./dist/index.cjs",
@@ -66,7 +66,8 @@
 	},
 	"dependencies": {
 		"@cldmv/lib-process": "^0.1.1",
-		"chalk": "^6.0.1"
+		"chalk": "^6.0.1",
+		"flatted": "^3.4.4"
 	},
 	"peerDependencies": {
 		"vitest": ">=1.0.0"

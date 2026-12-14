@@ -30,10 +30,12 @@
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
- * environmentModules]`. `flatted` and `@vitest/istanbul-lib-coverage` are loaded
- * from the installed vitest's own dependencies, never bundled. The layout was
- * verified against vitest 5.x; any other major, or any blob that doesn't have
- * that shape, makes the caller fall back to the single merge.
+ * environmentModules]`. `flatted` is the runner's own dependency (vitest bundles
+ * its copy), and `@vitest/istanbul-lib-coverage` comes from the installed vitest or
+ * its coverage provider; neither is bundled into the runner. The layout was
+ * verified against vitest 5.x; any other major, any blob that doesn't have
+ * that shape, or no `@vitest/istanbul-lib-coverage` to merge coverage with (the
+ * helper's exit code 4) makes the caller fall back to the single merge.
  */
 
 import { spawn } from "node:child_process";
@@ -55,6 +57,9 @@ export const SUPPORTED_VITEST_MAJORS = Object.freeze([5]);
 
 /** Exit code the helper uses when a blob doesn't have the expected layout. */
 export const UNSUPPORTED_EXIT_CODE = 3;
+
+/** Exit code of the merge helper when `@vitest/istanbul-lib-coverage` can't be found. */
+export const MISSING_LIB_COVERAGE_EXIT_CODE = 4;
 
 /**
  * Resolve the batch size from the option, then the env var, then the default.
@@ -114,21 +119,79 @@ export function isSupportedVitestVersion(version) {
 }
 
 /**
- * Load `flatted` and `@vitest/istanbul-lib-coverage` from the installed vitest's
- * own dependencies, so the reducer reads and writes blobs with the same code vitest uses.
+ * Load `flatted`, the serializer vitest writes blobs with. vitest bundles its own copy and
+ * doesn't list flatted as a dependency, so it can't be loaded from vitest's folder unless
+ * something else in the project (eslint, through flat-cache) happens to hoist it. The runner
+ * depends on flatted itself instead (#218).
+ *
+ * @returns {Promise<{ parse: Function, stringify: Function }>}
+ */
+export async function loadFlatted() {
+	return createRequire(import.meta.url)("flatted");
+}
+
+/** The coverage-map library the reducer and the shard merge build maps with. */
+const LIB_COVERAGE = "@vitest/istanbul-lib-coverage";
+
+/** Coverage providers that depend on {@link LIB_COVERAGE}. */
+const COVERAGE_PROVIDER_PACKAGES = ["@vitest/coverage-v8", "@vitest/coverage-istanbul"];
+
+/**
+ * Resolve {@link LIB_COVERAGE}: from inside a coverage provider that depends on it (the
+ * copy vitest's own merge uses), looking for every provider from `cwd` first, as vitest
+ * finds its provider from the project, then from vitest's folder; else from vitest's
+ * folder itself, where npm usually hoists it. Node's resolver follows symlinked installs (pnpm) to their real folders.
+ *
+ * @param {string} vitestDir - The vitest package directory.
+ * @param {string} cwd - Project directory.
+ * @returns {string|null} The resolved entry file, or null when it can't be found.
+ */
+function resolveLibCoverage(vitestDir, cwd) {
+	const fromCwd = createRequire(path.join(cwd, "package.json"));
+	const fromVitest = createRequire(path.join(vitestDir, "package.json"));
+	for (const req of [fromCwd, fromVitest]) {
+		for (const name of COVERAGE_PROVIDER_PACKAGES) {
+			try {
+				return createRequire(req.resolve(name)).resolve(LIB_COVERAGE);
+			} catch {
+				// no provider here, or it doesn't carry the library; keep looking
+			}
+		}
+	}
+	try {
+		return fromVitest.resolve(LIB_COVERAGE);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries blobs are read
+ * and written with. `libCoverage` is `null` when it can't be found or loaded: the coverage
+ * index and blob trimming only need `flatted`, the batch reducer then falls back to the
+ * single merge, and `merge --extra` fails with a problem naming the package.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
- * @returns {Promise<{ flatted: { parse: Function, stringify: Function }, libCoverage: { createCoverageMap: Function } }>}
+ * @param {{ cwd?: string }} [opts] - `cwd`: project directory (default `process.cwd()`).
+ * @returns {Promise<{ flatted: { parse: Function, stringify: Function }, libCoverage: { createCoverageMap: Function } | null }>}
  */
-export async function loadBlobLibraries(vitestDir) {
-	const require = createRequire(path.join(vitestDir, "package.json"));
-	const flatted = require("flatted");
-	const libCoverage = await import(pathToFileURL(require.resolve("@vitest/istanbul-lib-coverage")).href);
+export async function loadBlobLibraries(vitestDir, { cwd = process.cwd() } = {}) {
+	const flatted = await loadFlatted();
+	let libCoverage = null;
+	try {
+		const file = resolveLibCoverage(vitestDir, cwd);
+		if (file) libCoverage = await import(pathToFileURL(file).href);
+	} catch {
+		// a broken install of the library: leave it null, flatted-only callers still work
+	}
 	return { flatted, libCoverage };
 }
 
 /** Thrown when a blob doesn't have the layout the reducer was written for. */
 export class UnsupportedBlobError extends Error {}
+
+/** Thrown when a blob carries coverage and `@vitest/istanbul-lib-coverage` couldn't be loaded. */
+export class MissingLibCoverageError extends Error {}
 
 /**
  * Check that a parsed blob has vitest 5's layout.
@@ -248,10 +311,11 @@ export class EnvironmentModulesAccumulator {
  * @param {string[]} opts.inputs - Blob files to merge.
  * @param {string} opts.output - Path of the merged blob to write.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
- * @param {{ parse: Function, stringify: Function }} opts.flatted - vitest's `flatted`.
- * @param {{ createCoverageMap: Function }} opts.libCoverage - vitest's `@vitest/istanbul-lib-coverage`.
+ * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
+ * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
+ * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
  */
 export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage }) {
 	const files = [];
@@ -271,6 +335,8 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 		environmentModules.add(blobEnvironmentModules);
 
 		if (coverage !== undefined && coverage !== null) {
+			// Without the library the caller falls back to vitest's own single merge.
+			if (!libCoverage) throw new MissingLibCoverageError(`${LIB_COVERAGE} not found to merge the coverage in ${path.basename(input)}`);
 			try {
 				coverageMap ??= libCoverage.createCoverageMap({});
 				coverageMap.merge(coverage);
@@ -357,9 +423,10 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * @param {(msg: string) => void} [opts.log] - Round messages.
  * @param {(msg: string) => void} [opts.progress] - One line per merged batch, so a long merge keeps printing.
  * @param {string} [opts.helperPath] - Override the helper script (tests).
- * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, message?: string }>}
+ * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, missingLib?: boolean, message?: string }>}
  *   `ok: true` with the final directory, round count and blob count; or `ok: false`
- *   with `unsupported` (a blob had an unknown layout) and the helper's `message`.
+ *   with `unsupported` (a blob had an unknown layout), `missingLib` (no `@vitest/istanbul-lib-coverage`)
+ *   and the helper's `message`.
  */
 export async function reduceBlobsInBatches(opts) {
 	const {
@@ -403,7 +470,12 @@ export async function reduceBlobsInBatches(opts) {
 				await fs.writeFile(jobFile, JSON.stringify({ vitestDir, expectedVersion: vitestVersion, inputs: group, output }));
 				const { code, message } = await runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath });
 				if (code !== 0) {
-					return { ok: false, unsupported: code === UNSUPPORTED_EXIT_CODE, message: message || `merge helper exited with code ${code}` };
+					return {
+						ok: false,
+						unsupported: code === UNSUPPORTED_EXIT_CODE,
+						...(code === MISSING_LIB_COVERAGE_EXIT_CODE ? { missingLib: true } : {}),
+						message: message || `merge helper exited with code ${code}`
+					};
 				}
 			}
 			outputs.push(output);

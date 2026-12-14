@@ -289,7 +289,7 @@ export function resolveCommit(cwd, env = process.env) {
  * @param {Array<{ blob: string, testFile?: string }>} opts.entries - Each blob, with the test file that produced it when known; without one, the test files are read from the blob. Missing blobs are skipped.
  * @param {string} opts.cwd - Project root.
  * @param {string} opts.outputDir - Coverage reports directory; created when missing.
- * @param {{ parse: Function }} opts.flatted - vitest's `flatted`, to read the blobs.
+ * @param {{ parse: Function }} opts.flatted - `flatted` (see loadFlatted), to read the blobs.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
  * @param {"function"|"file"} [opts.granularity="function"] - Per function, or one list per source file.
  * @param {"full"|"table"} [opts.paths="table"] - Test paths inline, or a `tests` table plus indexes. `function` + `full` is written pretty-printed, the other combinations as compact JSON. An unknown value throws before any blob is read.
@@ -340,7 +340,7 @@ export async function writeCoverageIndex({
  * @param {string|string[]} opts.blobsDir - The blobs directory, or several (relative paths resolve against `cwd`).
  * @param {string} [opts.cwd=process.cwd()] - Project root.
  * @param {string} [opts.outputDir] - Coverage reports directory; defaults to `<cwd>/coverage`.
- * @param {string} [opts.vitestBin] - The vitest binary whose `flatted` reads the blobs; defaults to the one installed for `cwd`.
+ * @param {string} [opts.vitestBin] - The vitest binary that wrote the blobs; defaults to the one installed for `cwd`.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
  * @param {"function"|"file"} [opts.granularity="function"] - See {@link writeCoverageIndex}.
  * @param {"full"|"table"} [opts.paths="table"] - See {@link writeCoverageIndex}.
