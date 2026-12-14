@@ -25,7 +25,7 @@
  * `{ message }`, as JSON on its last stdout line.
  */
 
-import { findVitestPackage, isSupportedVitestVersion, loadBlobLibraries } from "./merge-batches.mjs";
+import { findVitestPackage, isSupportedVitestVersion, loadFlatted } from "./merge-batches.mjs";
 import { trimBlobFile } from "./blob-trim.mjs";
 
 try {
@@ -33,7 +33,7 @@ try {
 	const vitest = findVitestPackage(vitestBin);
 	let result = { trimmed: false };
 	if (vitest && isSupportedVitestVersion(vitest.version)) {
-		const { flatted } = await loadBlobLibraries(vitest.dir);
+		const flatted = await loadFlatted();
 		result = await trimBlobFile({ file, expectedVersion: vitest.version, keepFull, flatted });
 	}
 	process.stdout.write(`\n${JSON.stringify(result)}\n`);

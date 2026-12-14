@@ -22,11 +22,19 @@
  *
  * Argument: path to a JSON job file `{ vitestDir, expectedVersion, inputs, output }`.
  * Prints `{ ok }` or `{ message }` as JSON on its last stdout line. Exit codes:
- * 0 = merged, 3 = a blob doesn't have the supported layout, 1 = any other error.
+ * 0 = merged, 3 = a blob doesn't have the supported layout, 4 = no @vitest/istanbul-lib-coverage
+ * to merge coverage with, 1 = any other error.
  */
 
 import fs from "node:fs/promises";
-import { loadBlobLibraries, reduceBlobFiles, UnsupportedBlobError, UNSUPPORTED_EXIT_CODE } from "./merge-batches.mjs";
+import {
+	loadBlobLibraries,
+	reduceBlobFiles,
+	MissingLibCoverageError,
+	MISSING_LIB_COVERAGE_EXIT_CODE,
+	UnsupportedBlobError,
+	UNSUPPORTED_EXIT_CODE
+} from "./merge-batches.mjs";
 
 try {
 	const { vitestDir, expectedVersion, inputs, output } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
@@ -36,5 +44,11 @@ try {
 	process.exit(0);
 } catch (error) {
 	process.stdout.write(`\n${JSON.stringify({ message: String(error?.message ?? error) })}\n`);
-	process.exit(error instanceof UnsupportedBlobError ? UNSUPPORTED_EXIT_CODE : 1);
+	process.exit(
+		error instanceof UnsupportedBlobError
+			? UNSUPPORTED_EXIT_CODE
+			: error instanceof MissingLibCoverageError
+				? MISSING_LIB_COVERAGE_EXIT_CODE
+				: 1
+	);
 }

@@ -57,6 +57,9 @@ export const SUPPORTED_VITEST_MAJORS = Object.freeze([5]);
 /** Exit code the helper uses when a blob doesn't have the expected layout. */
 export const UNSUPPORTED_EXIT_CODE = 3;
 
+/** Exit code of the merge helper when `@vitest/istanbul-lib-coverage` can't be found. */
+export const MISSING_LIB_COVERAGE_EXIT_CODE = 4;
+
 /**
  * Resolve the batch size from the option, then the env var, then the default.
  *
@@ -133,57 +136,25 @@ const LIB_COVERAGE = "@vitest/istanbul-lib-coverage";
 const COVERAGE_PROVIDER_PACKAGES = ["@vitest/coverage-v8", "@vitest/coverage-istanbul"];
 
 /**
- * Find a package's own package.json through Node's resolver, which follows symlinked
- * installs (pnpm) to the real folder. Walks up from the package's resolved entry, since a
- * package's `exports` may not expose `./package.json`.
- *
- * @param {string} name - Package name.
- * @param {NodeJS.Require[]} requires - Resolvers to try, in order.
- * @returns {string|null} The package's package.json path.
- */
-function findPackageJson(name, requires) {
-	for (const req of requires) {
-		let entry;
-		try {
-			entry = req.resolve(name);
-		} catch {
-			continue;
-		}
-		let dir = path.dirname(entry);
-		for (;;) {
-			const pkgJson = path.join(dir, "package.json");
-			try {
-				if (JSON.parse(fsSync.readFileSync(pkgJson, "utf8")).name === name) return pkgJson;
-			} catch {
-				// no (readable) package.json here, keep walking up
-			}
-			const parent = path.dirname(dir);
-			if (parent === dir) break;
-			dir = parent;
-		}
-	}
-	return null;
-}
-
-/**
- * Resolve {@link LIB_COVERAGE} for the installed vitest: from inside the coverage provider
- * that depends on it (the copy vitest's own merge uses), found from vitest's folder or from
- * `cwd`, else from vitest's folder, where npm usually hoists it.
+ * Resolve {@link LIB_COVERAGE}: from inside the coverage provider that depends on it (the
+ * copy vitest's own merge uses), found from `cwd` first, as vitest finds its provider from
+ * the project, then from vitest's folder; else from vitest's folder, where npm usually
+ * hoists it. Node's resolver follows symlinked installs (pnpm) to their real folders.
  *
  * @param {string} vitestDir - The vitest package directory.
- * @param {string} cwd - Project directory, the second place to look for the provider.
+ * @param {string} cwd - Project directory.
  * @returns {string|null} The resolved entry file, or null when it can't be found.
  */
 function resolveLibCoverage(vitestDir, cwd) {
-	const fromVitest = createRequire(path.join(vitestDir, "package.json"));
 	const fromCwd = createRequire(path.join(cwd, "package.json"));
+	const fromVitest = createRequire(path.join(vitestDir, "package.json"));
 	for (const name of COVERAGE_PROVIDER_PACKAGES) {
-		const pkgJson = findPackageJson(name, [fromVitest, fromCwd]);
-		if (!pkgJson) continue;
-		try {
-			return createRequire(pkgJson).resolve(LIB_COVERAGE);
-		} catch {
-			// this provider doesn't carry it; try the next one
+		for (const req of [fromCwd, fromVitest]) {
+			try {
+				return createRequire(req.resolve(name)).resolve(LIB_COVERAGE);
+			} catch {
+				// no provider here, or it doesn't carry the library; keep looking
+			}
 		}
 	}
 	try {
@@ -197,7 +168,7 @@ function resolveLibCoverage(vitestDir, cwd) {
  * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries blobs are read
  * and written with. `libCoverage` is `null` when it can't be found or loaded: the coverage
  * index and blob trimming only need `flatted`, the batch reducer then falls back to the
- * single merge, and `merge --extra` checks for it with {@link requireLibCoverage}.
+ * single merge, and `merge --extra` fails with a problem naming the package.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
  * @param {{ cwd?: string }} [opts] - `cwd`: project directory (default `process.cwd()`).
@@ -215,19 +186,11 @@ export async function loadBlobLibraries(vitestDir, { cwd = process.cwd() } = {})
 	return { flatted, libCoverage };
 }
 
-/**
- * Return `libCoverage`, or throw a clear error when {@link loadBlobLibraries} couldn't find it.
- *
- * @param {{ createCoverageMap: Function } | null} libCoverage
- * @returns {{ createCoverageMap: Function }}
- */
-export function requireLibCoverage(libCoverage) {
-	if (libCoverage) return libCoverage;
-	throw new Error(`Cannot find ${LIB_COVERAGE}: install @vitest/coverage-v8 (or @vitest/coverage-istanbul) next to vitest`);
-}
-
 /** Thrown when a blob doesn't have the layout the reducer was written for. */
 export class UnsupportedBlobError extends Error {}
+
+/** Thrown when a blob carries coverage and `@vitest/istanbul-lib-coverage` couldn't be loaded. */
+export class MissingLibCoverageError extends Error {}
 
 /**
  * Check that a parsed blob has vitest 5's layout.
@@ -351,6 +314,7 @@ export class EnvironmentModulesAccumulator {
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
+ * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
  */
 export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage }) {
 	const files = [];
@@ -371,7 +335,7 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 
 		if (coverage !== undefined && coverage !== null) {
 			// Without the library the caller falls back to vitest's own single merge.
-			if (!libCoverage) throw new UnsupportedBlobError(`${path.basename(input)}: ${LIB_COVERAGE} not found to merge its coverage`);
+			if (!libCoverage) throw new MissingLibCoverageError(`${LIB_COVERAGE} not found to merge the coverage in ${path.basename(input)}`);
 			try {
 				coverageMap ??= libCoverage.createCoverageMap({});
 				coverageMap.merge(coverage);
@@ -458,9 +422,10 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * @param {(msg: string) => void} [opts.log] - Round messages.
  * @param {(msg: string) => void} [opts.progress] - One line per merged batch, so a long merge keeps printing.
  * @param {string} [opts.helperPath] - Override the helper script (tests).
- * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, message?: string }>}
+ * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, missingLib?: boolean, message?: string }>}
  *   `ok: true` with the final directory, round count and blob count; or `ok: false`
- *   with `unsupported` (a blob had an unknown layout) and the helper's `message`.
+ *   with `unsupported` (a blob had an unknown layout), `missingLib` (no `@vitest/istanbul-lib-coverage`)
+ *   and the helper's `message`.
  */
 export async function reduceBlobsInBatches(opts) {
 	const {
@@ -504,7 +469,12 @@ export async function reduceBlobsInBatches(opts) {
 				await fs.writeFile(jobFile, JSON.stringify({ vitestDir, expectedVersion: vitestVersion, inputs: group, output }));
 				const { code, message } = await runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath });
 				if (code !== 0) {
-					return { ok: false, unsupported: code === UNSUPPORTED_EXIT_CODE, message: message || `merge helper exited with code ${code}` };
+					return {
+						ok: false,
+						unsupported: code === UNSUPPORTED_EXIT_CODE,
+						...(code === MISSING_LIB_COVERAGE_EXIT_CODE ? { missingLib: true } : {}),
+						message: message || `merge helper exited with code ${code}`
+					};
 				}
 			}
 			outputs.push(output);

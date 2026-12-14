@@ -95,6 +95,9 @@ describe.runIf(import.meta.env.MODE === "dist" && process.env.VITEST_RUNNER_SKIP
 					"--no-audit",
 					"--no-fund",
 					"--save-dev",
+					// Nested, so flatted sits only under the runner and istanbul-lib-coverage only under
+					// coverage-v8: the old lookup from vitest's folder finds neither.
+					"--install-strategy=nested",
 					tarball,
 					`vitest@${installed("vitest")}`,
 					`@vitest/coverage-v8@${installed("@vitest/coverage-v8")}`
@@ -111,6 +114,7 @@ describe.runIf(import.meta.env.MODE === "dist" && process.env.VITEST_RUNNER_SKIP
 		it("has no eslint or flat-cache in the tree, so flatted can only come from the runner", () => {
 			expect(existsSync(path.join(consumer, "node_modules", "eslint"))).toBe(false);
 			expect(existsSync(path.join(consumer, "node_modules", "flat-cache"))).toBe(false);
+			expect(existsSync(path.join(consumer, "node_modules", "flatted"))).toBe(false);
 			const flattedOwners = JSON.parse(readFileSync(path.join(consumer, "package-lock.json"), "utf8")).packages;
 			const dependents = Object.entries(flattedOwners)
 				.filter(([, meta]) => meta.dependencies?.flatted)
@@ -138,9 +142,23 @@ describe.runIf(import.meta.env.MODE === "dist" && process.env.VITEST_RUNNER_SKIP
 				const res = runCli(["--coverage", "--workers", "1", `--shard=${k}/2`, `--blobs-dir=blobs/${k}`]);
 				expect(res.status, res.stdout + res.stderr).toBe(0);
 			}
+			// Control: a blob vitest writes itself keeps a passing test's console output.
+			const control = path.join(work, "control.blob");
+			const vitestBin = path.join(consumer, "node_modules", "vitest", "vitest.mjs");
+			const ctl = spawnSync(
+				process.execPath,
+				[vitestBin, "run", "tests/t1.test.vitest.mjs", "--reporter=blob", `--outputFile=${control}`],
+				{
+					cwd: consumer,
+					encoding: "utf8",
+					env: { ...process.env, NODE_OPTIONS: "" }
+				}
+			);
+			expect(ctl.status, ctl.stdout + ctl.stderr).toBe(0);
+			expect(readFileSync(control, "utf8")).toContain("log from t1");
 			// The shards keep their blobs, so the per-file trimming can be checked: it drops a
 			// passing file's captured logs, and it is skipped silently when it can't load flatted.
-			const flatted = createRequire(path.join(consumer, "package.json"))("flatted");
+			const flatted = createRequire(path.join(consumer, "node_modules", "@cldmv", "vitest-runner", "package.json"))("flatted");
 			for (const k of [1, 2]) {
 				const blobs = (await fs.readdir(path.join(consumer, "blobs", String(k)))).filter((name) => name.endsWith(".blob"));
 				expect(blobs.length).toBeGreaterThan(0);

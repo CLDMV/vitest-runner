@@ -45,7 +45,7 @@ export function loadFlatted(): Promise<{
  * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries blobs are read
  * and written with. `libCoverage` is `null` when it can't be found or loaded: the coverage
  * index and blob trimming only need `flatted`, the batch reducer then falls back to the
- * single merge, and `merge --extra` checks for it with {@link requireLibCoverage}.
+ * single merge, and `merge --extra` fails with a problem naming the package.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
  * @param {{ cwd?: string }} [opts] - `cwd`: project directory (default `process.cwd()`).
@@ -62,17 +62,6 @@ export function loadBlobLibraries(vitestDir: string, { cwd }?: {
         createCoverageMap: Function;
     } | null;
 }>;
-/**
- * Return `libCoverage`, or throw a clear error when {@link loadBlobLibraries} couldn't find it.
- *
- * @param {{ createCoverageMap: Function } | null} libCoverage
- * @returns {{ createCoverageMap: Function }}
- */
-export function requireLibCoverage(libCoverage: {
-    createCoverageMap: Function;
-} | null): {
-    createCoverageMap: Function;
-};
 /**
  * Check that a parsed blob has vitest 5's layout.
  *
@@ -99,6 +88,7 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
+ * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
  */
 export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage }: {
     inputs: string[];
@@ -145,9 +135,10 @@ export function chunk<T>(items: T[], size: number): T[][];
  * @param {(msg: string) => void} [opts.log] - Round messages.
  * @param {(msg: string) => void} [opts.progress] - One line per merged batch, so a long merge keeps printing.
  * @param {string} [opts.helperPath] - Override the helper script (tests).
- * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, message?: string }>}
+ * @returns {Promise<{ ok: boolean, dir?: string, rounds?: number, count?: number, unsupported?: boolean, missingLib?: boolean, message?: string }>}
  *   `ok: true` with the final directory, round count and blob count; or `ok: false`
- *   with `unsupported` (a blob had an unknown layout) and the helper's `message`.
+ *   with `unsupported` (a blob had an unknown layout), `missingLib` (no `@vitest/istanbul-lib-coverage`)
+ *   and the helper's `message`.
  */
 export function reduceBlobsInBatches(opts: {
     blobFiles: string[];
@@ -167,6 +158,7 @@ export function reduceBlobsInBatches(opts: {
     rounds?: number;
     count?: number;
     unsupported?: boolean;
+    missingLib?: boolean;
     message?: string;
 }>;
 /** Blob count above which blobs are reduced in batches before the final merge. */
@@ -177,8 +169,13 @@ export const MERGE_BATCH_SIZE_ENV: "VITEST_MERGE_BATCH_SIZE";
 export const SUPPORTED_VITEST_MAJORS: readonly number[];
 /** Exit code the helper uses when a blob doesn't have the expected layout. */
 export const UNSUPPORTED_EXIT_CODE: 3;
+/** Exit code of the merge helper when `@vitest/istanbul-lib-coverage` can't be found. */
+export const MISSING_LIB_COVERAGE_EXIT_CODE: 4;
 /** Thrown when a blob doesn't have the layout the reducer was written for. */
 export class UnsupportedBlobError extends Error {
+}
+/** Thrown when a blob carries coverage and `@vitest/istanbul-lib-coverage` couldn't be loaded. */
+export class MissingLibCoverageError extends Error {
 }
 /**
  * Accumulates the serialized module graphs of several blobs into one, keeping

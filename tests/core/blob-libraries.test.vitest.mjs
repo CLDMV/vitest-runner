@@ -28,13 +28,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-	loadBlobLibraries,
-	loadFlatted,
-	reduceBlobFiles,
-	requireLibCoverage,
-	UnsupportedBlobError
-} from "../../src/core/merge-batches.mjs";
+import { loadBlobLibraries, loadFlatted, reduceBlobFiles, MissingLibCoverageError } from "../../src/core/merge-batches.mjs";
 
 let root;
 
@@ -76,7 +70,7 @@ afterEach(async () => {
 });
 
 describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
-	it("loads flatted when nothing in the project provides it", async () => {
+	it("loadFlatted returns a working flatted", async () => {
 		const flatted = await loadFlatted();
 
 		expect(typeof flatted.parse).toBe("function");
@@ -110,7 +104,7 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		expect(lib.createCoverageMap()).toEqual({ nested: true });
 	});
 
-	it("finds a provider whose entry is in dist/, under a nameless dist/package.json", async () => {
+	it("finds the library next to a provider whose entry is in dist/", async () => {
 		await write(
 			"node_modules/@vitest/coverage-v8/package.json",
 			JSON.stringify({ name: "@vitest/coverage-v8", version: "5.1.2", main: "dist/index.js" })
@@ -140,6 +134,37 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
 
 		expect(lib.createCoverageMap()).toEqual({ provider: true });
+	});
+
+	it("leaves libCoverage null when a provider is installed without the library", async () => {
+		await pkg("node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+
+		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
+
+		expect(lib).toBeNull();
+	});
+
+	it("prefers the provider the project resolves over one only vitest's folder sees", async () => {
+		await pkg("store/node_modules/vitest", "vitest");
+		await pkg("store/node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+		await pkg(
+			"store/node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("store")
+		);
+		await write("project/package.json", JSON.stringify({ name: "project", private: true }));
+		await pkg("project/node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+		await pkg(
+			"project/node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("project")
+		);
+
+		const { libCoverage: lib } = await loadBlobLibraries(path.join(root, "store", "node_modules", "vitest"), {
+			cwd: path.join(root, "project")
+		});
+
+		expect(lib.createCoverageMap()).toEqual({ project: true });
 	});
 
 	it("leaves libCoverage null when the library is installed but broken", async () => {
@@ -193,21 +218,20 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		expect(lib.createCoverageMap()).toEqual({ cwd: true });
 	});
 
-	it("still loads flatted when @vitest/istanbul-lib-coverage can't be found, and names it when it's needed", async () => {
+	it("still loads flatted when @vitest/istanbul-lib-coverage can't be found", async () => {
 		const { flatted, libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
 
 		expect(typeof flatted.parse).toBe("function");
 		expect(lib).toBeNull();
-		expect(() => requireLibCoverage(lib)).toThrow(/@vitest\/istanbul-lib-coverage/);
 	});
 
-	it("makes the batch reducer refuse a blob with coverage, so the merge falls back", async () => {
+	it("makes the batch reducer refuse a blob with coverage when the library is missing", async () => {
 		const flatted = await loadFlatted();
 		const input = path.join(root, "a.blob");
 		await fs.writeFile(input, flatted.stringify(["5.1.2", [], [], { "/src/a.mjs": {} }, 1, {}]));
 
 		await expect(
 			reduceBlobFiles({ inputs: [input], output: path.join(root, "out.blob"), expectedVersion: "5.1.2", flatted, libCoverage: null })
-		).rejects.toThrow(UnsupportedBlobError);
+		).rejects.toThrow(MissingLibCoverageError);
 	});
 });
