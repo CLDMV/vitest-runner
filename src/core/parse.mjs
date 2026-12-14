@@ -100,8 +100,10 @@ export function parseVitestOutput(output) {
 		const errorSection =
 			failedSectionEnd !== -1 ? output.substring(failedSectionStart, failedSectionEnd) : output.substring(failedSectionStart);
 
+		// One repetition over disjoint alternatives (a colour code or one whitespace), so a long run
+		// of spaces after FAIL backtracks once instead of being split between two quantifiers.
 		// eslint-disable-next-line no-control-regex
-		const failPattern = /FAIL\s*(?:\x1B\[[0-9;]*[a-zA-Z]|\s)*tests\//g;
+		const failPattern = /FAIL(?:\x1B\[[0-9;]*[a-zA-Z]|\s)*tests\//g;
 		const matches = [...errorSection.matchAll(failPattern)];
 
 		for (let i = 0; i < matches.length; i++) {
