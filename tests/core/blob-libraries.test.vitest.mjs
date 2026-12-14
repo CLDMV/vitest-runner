@@ -28,6 +28,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { loadBlobLibraries, loadFlatted, reduceBlobFiles, MissingLibCoverageError } from "../../src/core/merge-batches.mjs";
 
 let root;
@@ -63,6 +64,13 @@ beforeEach(async () => {
 	root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "vr-blob-libs-")));
 	await write("package.json", JSON.stringify({ name: "bare", private: true }));
 	await pkg("node_modules/vitest", "vitest");
+
+	// Node's resolver also walks the temp folder's ancestors: these rows need none of them to
+	// provide the coverage packages (a TMPDIR inside a project would).
+	expect(
+		() => createRequire(path.join(root, "package.json")).resolve("@vitest/istanbul-lib-coverage"),
+		`${root} sees an installed @vitest/istanbul-lib-coverage; point TMPDIR outside any project`
+	).toThrow();
 });
 
 afterEach(async () => {

@@ -33,8 +33,9 @@
  * environmentModules]`. `flatted` is the runner's own dependency (vitest bundles
  * its copy), and `@vitest/istanbul-lib-coverage` comes from the installed vitest or
  * its coverage provider; neither is bundled into the runner. The layout was
- * verified against vitest 5.x; any other major, or any blob that doesn't have
- * that shape, makes the caller fall back to the single merge.
+ * verified against vitest 5.x; any other major, any blob that doesn't have
+ * that shape, or no `@vitest/istanbul-lib-coverage` to merge coverage with (the
+ * helper's exit code 4) makes the caller fall back to the single merge.
  */
 
 import { spawn } from "node:child_process";

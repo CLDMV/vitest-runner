@@ -22,6 +22,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 const override = vi.hoisted(() => ({ reduce: null }));
 
@@ -63,6 +64,13 @@ beforeAll(async () => {
 	root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "vr-missing-lib-")));
 	await write("package.json", JSON.stringify({ name: "bare", private: true }));
 	await write("node_modules/vitest/package.json", JSON.stringify({ name: "vitest", version: VERSION }));
+
+	// Node's resolver also walks the temp folder's ancestors: these rows need none of them to
+	// provide the coverage packages (a TMPDIR inside a project would).
+	expect(
+		() => createRequire(path.join(root, "package.json")).resolve("@vitest/istanbul-lib-coverage"),
+		`${root} sees an installed @vitest/istanbul-lib-coverage; point TMPDIR outside any project`
+	).toThrow();
 });
 
 afterAll(async () => {
