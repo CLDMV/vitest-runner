@@ -42,21 +42,37 @@ export function loadFlatted(): Promise<{
     stringify: Function;
 }>;
 /**
- * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries the reducer reads
- * and writes blobs with.
+ * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries blobs are read
+ * and written with. `libCoverage` is `null` when it can't be found: the coverage index
+ * and blob trimming only need `flatted`, and the callers that build coverage maps check
+ * for it with {@link requireLibCoverage}.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
- * @returns {Promise<{ flatted: { parse: Function, stringify: Function }, libCoverage: { createCoverageMap: Function } }>}
+ * @param {{ cwd?: string }} [opts] - `cwd`: project directory (default `process.cwd()`).
+ * @returns {Promise<{ flatted: { parse: Function, stringify: Function }, libCoverage: { createCoverageMap: Function } | null }>}
  */
-export function loadBlobLibraries(vitestDir: string): Promise<{
+export function loadBlobLibraries(vitestDir: string, { cwd }?: {
+    cwd?: string;
+}): Promise<{
     flatted: {
         parse: Function;
         stringify: Function;
     };
     libCoverage: {
         createCoverageMap: Function;
-    };
+    } | null;
 }>;
+/**
+ * Return `libCoverage`, or throw a clear error when {@link loadBlobLibraries} couldn't find it.
+ *
+ * @param {{ createCoverageMap: Function } | null} libCoverage
+ * @returns {{ createCoverageMap: Function }}
+ */
+export function requireLibCoverage(libCoverage: {
+    createCoverageMap: Function;
+} | null): {
+    createCoverageMap: Function;
+};
 /**
  * Check that a parsed blob has vitest 5's layout.
  *
@@ -80,7 +96,7 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * @param {string} opts.output - Path of the merged blob to write.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
- * @param {{ createCoverageMap: Function }} opts.libCoverage - vitest's `@vitest/istanbul-lib-coverage`.
+ * @param {{ createCoverageMap: Function }} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries).
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  */

@@ -28,7 +28,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadBlobLibraries, loadFlatted } from "../../src/core/merge-batches.mjs";
+import { loadBlobLibraries, loadFlatted, requireLibCoverage } from "../../src/core/merge-batches.mjs";
 
 let root;
 
@@ -42,10 +42,27 @@ const write = async (rel, content) => {
 	await fs.writeFile(file, content);
 };
 
+/**
+ * A fake package with a CommonJS entry.
+ *
+ * @param {string} dir - Package folder under the root.
+ * @param {string} name
+ * @param {string} body - index.js source.
+ */
+const pkg = async (dir, name, body = "module.exports = {};\n") => {
+	await write(`${dir}/package.json`, JSON.stringify({ name, version: "1.0.0", main: "index.js" }));
+	await write(`${dir}/index.js`, body);
+};
+
+/** @param {string} tag - What the fake createCoverageMap returns. */
+const libCoverage = (tag) => `exports.createCoverageMap = () => ({ ${tag}: true });\n`;
+
+const vitestDir = () => path.join(root, "node_modules", "vitest");
+
 beforeEach(async () => {
-	root = await fs.mkdtemp(path.join(os.tmpdir(), "vr-blob-libs-"));
+	root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "vr-blob-libs-")));
 	await write("package.json", JSON.stringify({ name: "bare", private: true }));
-	await write("node_modules/vitest/package.json", JSON.stringify({ name: "vitest", version: "5.1.2" }));
+	await pkg("node_modules/vitest", "vitest");
 });
 
 afterEach(async () => {
@@ -65,56 +82,75 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		expect(back.self).toBe(back);
 	});
 
-	it("loads both libraries from a bare project whose only coverage package is coverage-v8", async () => {
-		await write("node_modules/@vitest/coverage-v8/package.json", JSON.stringify({ name: "@vitest/coverage-v8", version: "5.1.2" }));
-		await write(
-			"node_modules/@vitest/istanbul-lib-coverage/package.json",
-			JSON.stringify({ name: "@vitest/istanbul-lib-coverage", version: "2.1.1", main: "index.js" })
-		);
-		await write("node_modules/@vitest/istanbul-lib-coverage/index.js", "exports.createCoverageMap = () => ({ hoisted: true });\n");
+	it("loads both libraries when @vitest/istanbul-lib-coverage is next to vitest", async () => {
+		await pkg("node_modules/@vitest/istanbul-lib-coverage", "@vitest/istanbul-lib-coverage", libCoverage("hoisted"));
 
-		const { flatted, libCoverage } = await loadBlobLibraries(path.join(root, "node_modules", "vitest"));
+		const { flatted, libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
 
 		expect(flatted.parse(flatted.stringify([1, { b: 2 }]))).toEqual([1, { b: 2 }]);
-		expect(libCoverage.createCoverageMap()).toEqual({ hoisted: true });
+		expect(lib.createCoverageMap()).toEqual({ hoisted: true });
 	});
 
 	it("finds @vitest/istanbul-lib-coverage nested under @vitest/coverage-v8", async () => {
-		await write("node_modules/@vitest/coverage-v8/package.json", JSON.stringify({ name: "@vitest/coverage-v8", version: "5.1.2" }));
-		await write(
-			"node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage/package.json",
-			JSON.stringify({ name: "@vitest/istanbul-lib-coverage", version: "2.1.1", main: "index.js" })
-		);
-		await write(
-			"node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage/index.js",
-			"exports.createCoverageMap = () => ({ nested: true });\n"
+		await pkg("node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+		await pkg(
+			"node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("nested")
 		);
 
-		const { libCoverage } = await loadBlobLibraries(path.join(root, "node_modules", "vitest"));
+		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
 
-		expect(libCoverage.createCoverageMap()).toEqual({ nested: true });
+		expect(lib.createCoverageMap()).toEqual({ nested: true });
 	});
 
 	it("finds @vitest/istanbul-lib-coverage nested under @vitest/coverage-istanbul", async () => {
-		await write(
-			"node_modules/@vitest/coverage-istanbul/package.json",
-			JSON.stringify({ name: "@vitest/coverage-istanbul", version: "5.1.2" })
-		);
-		await write(
-			"node_modules/@vitest/coverage-istanbul/node_modules/@vitest/istanbul-lib-coverage/package.json",
-			JSON.stringify({ name: "@vitest/istanbul-lib-coverage", version: "2.1.1", main: "index.js" })
-		);
-		await write(
-			"node_modules/@vitest/coverage-istanbul/node_modules/@vitest/istanbul-lib-coverage/index.js",
-			"exports.createCoverageMap = () => ({ istanbul: true });\n"
+		await pkg("node_modules/@vitest/coverage-istanbul", "@vitest/coverage-istanbul");
+		await pkg(
+			"node_modules/@vitest/coverage-istanbul/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("istanbul")
 		);
 
-		const { libCoverage } = await loadBlobLibraries(path.join(root, "node_modules", "vitest"));
+		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
 
-		expect(libCoverage.createCoverageMap()).toEqual({ istanbul: true });
+		expect(lib.createCoverageMap()).toEqual({ istanbul: true });
 	});
 
-	it("names the package it couldn't find", async () => {
-		await expect(loadBlobLibraries(path.join(root, "node_modules", "vitest"))).rejects.toThrow(/@vitest\/istanbul-lib-coverage/);
+	it("follows a symlinked coverage provider to its real folder, as pnpm installs it", async () => {
+		const store = ".pnpm/@vitest+coverage-v8@5.1.2/node_modules";
+		await pkg(`${store}/@vitest/coverage-v8`, "@vitest/coverage-v8");
+		await pkg(`${store}/@vitest/istanbul-lib-coverage`, "@vitest/istanbul-lib-coverage", libCoverage("pnpm"));
+		await fs.mkdir(path.join(root, "node_modules", "@vitest"), { recursive: true });
+		await fs.symlink(path.join(root, store, "@vitest", "coverage-v8"), path.join(root, "node_modules", "@vitest", "coverage-v8"), "dir");
+
+		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
+
+		expect(lib.createCoverageMap()).toEqual({ pnpm: true });
+	});
+
+	it("finds the coverage provider from cwd when vitest's folder can't see it", async () => {
+		await pkg("store/node_modules/vitest", "vitest");
+		await write("project/package.json", JSON.stringify({ name: "project", private: true }));
+		await pkg("project/node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+		await pkg(
+			"project/node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("cwd")
+		);
+
+		const { libCoverage: lib } = await loadBlobLibraries(path.join(root, "store", "node_modules", "vitest"), {
+			cwd: path.join(root, "project")
+		});
+
+		expect(lib.createCoverageMap()).toEqual({ cwd: true });
+	});
+
+	it("still loads flatted when @vitest/istanbul-lib-coverage can't be found, and names it when it's needed", async () => {
+		const { flatted, libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
+
+		expect(typeof flatted.parse).toBe("function");
+		expect(lib).toBeNull();
+		expect(() => requireLibCoverage(lib)).toThrow(/@vitest\/istanbul-lib-coverage/);
 	});
 });

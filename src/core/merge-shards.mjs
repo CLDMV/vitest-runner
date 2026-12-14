@@ -40,7 +40,7 @@ import {
 	DEFAULT_COVERAGE_INDEX_GRANULARITY,
 	DEFAULT_COVERAGE_INDEX_PATHS
 } from "./coverage-index.mjs";
-import { SUPPORTED_VITEST_MAJORS, findVitestPackage, loadBlobLibraries } from "./merge-batches.mjs";
+import { SUPPORTED_VITEST_MAJORS, findVitestPackage, loadBlobLibraries, requireLibCoverage } from "./merge-batches.mjs";
 import {
 	COVERAGE_THRESHOLDS_ENV,
 	COVERAGE_V8_ENV,
@@ -351,10 +351,10 @@ export async function merge(opts) {
 		if (extraFiles.length > 0) {
 			const vitestPkg = findVitestPackage(vitestBin);
 			if (!vitestPkg) return fail(["can't find the installed vitest package to write the extra coverage blobs"]);
-			const { flatted, libCoverage } = await loadBlobLibraries(vitestPkg.dir);
+			const { flatted, libCoverage } = await loadBlobLibraries(vitestPkg.dir, { cwd });
 			for (const [i, file] of extraFiles.entries()) {
 				const { map, kept, dropped } = await readExtraMap(file, cwd);
-				const coverage = libCoverage.createCoverageMap(map).toJSON();
+				const coverage = requireLibCoverage(libCoverage).createCoverageMap(map).toJSON();
 				// The blob layout vitest 5 writes: version, files, errors, coverage, executionTime, environmentModules.
 				await fs.writeFile(path.join(work, `extra-${i}.json`), flatted.stringify([vitestPkg.version, [], [], coverage, 0, {}]), "utf-8");
 				extraReport.push({ file: path.relative(cwd, file), files: kept });

@@ -16,8 +16,8 @@
 /**
  * @fileoverview Helper process started by reduceBlobsInBatches() (see merge-batches.mjs).
  *
- * Merges one batch of blob files into one blob file with the installed vitest's
- * own `flatted` and `@vitest/istanbul-lib-coverage`, then exits. Running each
+ * Merges one batch of blob files into one blob file with `flatted` and the
+ * `@vitest/istanbul-lib-coverage` installed with vitest (see loadBlobLibraries), then exits. Running each
  * batch in its own process gives every reduction a fresh, bounded heap.
  *
  * Argument: path to a JSON job file `{ vitestDir, expectedVersion, inputs, output }`.
@@ -26,12 +26,12 @@
  */
 
 import fs from "node:fs/promises";
-import { loadBlobLibraries, reduceBlobFiles, UnsupportedBlobError, UNSUPPORTED_EXIT_CODE } from "./merge-batches.mjs";
+import { loadBlobLibraries, reduceBlobFiles, requireLibCoverage, UnsupportedBlobError, UNSUPPORTED_EXIT_CODE } from "./merge-batches.mjs";
 
 try {
 	const { vitestDir, expectedVersion, inputs, output } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
 	const { flatted, libCoverage } = await loadBlobLibraries(vitestDir);
-	await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage });
+	await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage: requireLibCoverage(libCoverage) });
 	process.stdout.write(`\n${JSON.stringify({ ok: true })}\n`);
 	process.exit(0);
 } catch (error) {

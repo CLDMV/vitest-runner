@@ -120,7 +120,7 @@ export function writeCoverageIndex({ entries, cwd, outputDir, flatted, commit, g
  * @param {string|string[]} opts.blobsDir - The blobs directory, or several (relative paths resolve against `cwd`).
  * @param {string} [opts.cwd=process.cwd()] - Project root.
  * @param {string} [opts.outputDir] - Coverage reports directory; defaults to `<cwd>/coverage`.
- * @param {string} [opts.vitestBin] - The vitest binary whose `flatted` reads the blobs; defaults to the one installed for `cwd`.
+ * @param {string} [opts.vitestBin] - The vitest binary that wrote the blobs; defaults to the one installed for `cwd`.
  * @param {string|null} [opts.commit] - Commit sha; resolved with {@link resolveCommit} when omitted.
  * @param {"function"|"file"} [opts.granularity="function"] - See {@link writeCoverageIndex}.
  * @param {"full"|"table"} [opts.paths="table"] - See {@link writeCoverageIndex}.
