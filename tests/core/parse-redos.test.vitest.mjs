@@ -69,7 +69,7 @@ describe("parseVitestOutput duration", () => {
 	it("takes the last Duration line, not one a test printed earlier", () => {
 		const output =
 			"   Start at  10:00:00\n   Duration  81ms (transform 46%)\nlog: Duration  12ms\n Test Files  1 passed (1)\n   Start at  10:00:01\n   Duration  2.45s (tests 93%)\n";
-		expect(parseVitestOutput(output).duration).toBe(2450);
+		expect(parseVitestOutput(output, output).duration).toBe(2450);
 	});
 
 	it("reads the duration from the summary output, not a child summary on stderr", () => {

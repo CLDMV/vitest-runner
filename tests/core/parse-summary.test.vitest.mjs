@@ -2,12 +2,12 @@
  *
  *	@Project: @cldmv/vitest-runner
  *	@Filename: /tests/core/parse-summary.test.vitest.mjs
- *	@Date: 2026-12-14T02:30:00-08:00 (1797244200)
+ *	@Date: 2026-12-14T01:27:43-08:00 (1797240463)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-14T02:30:00-08:00 (1797244200)
+ *	@Last modified time: 2026-12-14T01:38:33-08:00 (1797241113)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -51,6 +51,11 @@ describe("parseVitestOutput counts with a nested summary", () => {
 			const stdout = `${nested} Test Files  3 passed (3)\n${extra}\n      Tests  42 passed (42)\n   Start at  10:00:01\n   Duration  2.71s\n`;
 			expect(parseVitestOutput(stdout, stdout)).toMatchObject({ testFilesPass: 3, testsPass: 42 });
 		}
+	});
+
+	it("keeps the first summary for a caller that passes only the combined output", () => {
+		const output = `${summary("3 passed (3)", "42 passed (42)", "2.71s")}\n${summary("1 failed (1)", "2 failed (2)", "5ms")}`;
+		expect(parseVitestOutput(output)).toMatchObject({ testFilesPass: 3, testsPass: 42, testsFail: 0, duration: 2710 });
 	});
 
 	it("ignores a summary a test wrote to stderr after the real one", () => {

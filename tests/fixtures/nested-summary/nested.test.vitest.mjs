@@ -2,12 +2,12 @@
  *
  *	@Project: @cldmv/vitest-runner
  *	@Filename: /tests/fixtures/nested-summary/nested.test.vitest.mjs
- *	@Date: 2026-12-14T02:30:00-08:00 (1797244200)
+ *	@Date: 2026-12-14T01:27:29-08:00 (1797240449)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-14T02:30:00-08:00 (1797244200)
+ *	@Last modified time: 2026-12-14T01:38:33-08:00 (1797241113)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

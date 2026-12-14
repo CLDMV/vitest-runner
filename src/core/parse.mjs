@@ -40,15 +40,15 @@ import { stripAnsi } from "../utils/ansi.mjs";
  * are captured from the original coloured output.
  *
  * @param {string} output - Combined raw stdout + stderr from a vitest child process.
- * @param {string} [summaryOutput=output] - The part vitest prints its summary to (its stdout), for the counts and duration. A test's own stderr can carry a whole child-vitest summary after the real one.
+ * @param {string} [summaryOutput] - The part vitest prints its summary to (its stdout). When given, the counts and duration come from the last summary in it, so a nested vitest summary a test printed (on stdout before the real one, or on stderr) is skipped. Without it, the counts come from the first summary lines in `output`, as before.
  * @returns {ParsedVitestResult}
  * @example
- * const result = parseVitestOutput(rawOutput);
+ * const result = parseVitestOutput(`${stdout}\n${stderr}`, stdout);
  * console.log(result.testsPass, result.testsFail);
  */
-export function parseVitestOutput(output, summaryOutput = output) {
+export function parseVitestOutput(output, summaryOutput) {
 	const cleanOutput = stripAnsi(output);
-	const cleanSummary = summaryOutput === output ? cleanOutput : stripAnsi(summaryOutput);
+	const cleanSummary = summaryOutput === undefined || summaryOutput === output ? cleanOutput : stripAnsi(summaryOutput);
 
 	const result = {
 		testFilesPass: 0,
@@ -64,11 +64,14 @@ export function parseVitestOutput(output, summaryOutput = output) {
 	// The counts come from the run's own summary: the last "Test Files" line in the summary output
 	// (vitest's stdout) that has the "Tests" line right after it (vitest prints an "Affected" or
 	// "Last Failed" line between them under --changed, --related or --lastFailed). A test that
-	// runs vitest itself and streams its output prints an earlier summary. Without such a pair, the
-	// first lines in the whole output are used.
-	const summaryStart = [
-		...cleanSummary.matchAll(/^[ \t]*Test Files[ \t][^\n]*\n(?:[ \t]*(?:Affected|Last Failed)[ \t][^\n]*\n)*[ \t]*Tests[ \t]/gm)
-	].at(-1)?.index;
+	// runs vitest itself and streams its output prints an earlier summary. Without summaryOutput, or
+	// without such a pair in it, the first lines in the whole output are used, as before.
+	const summaryStart =
+		summaryOutput === undefined
+			? undefined
+			: [...cleanSummary.matchAll(/^[ \t]*Test Files[ \t][^\n]*\n(?:[ \t]*(?:Affected|Last Failed)[ \t][^\n]*\n)*[ \t]*Tests[ \t]/gm)].at(
+					-1
+				)?.index;
 	const countsText = summaryStart === undefined ? cleanOutput : cleanSummary.slice(summaryStart);
 
 	// "Test Files  1 passed (1)" / "Test Files  1 failed | 2 passed (3)"
@@ -98,9 +101,11 @@ export function parseVitestOutput(output, summaryOutput = output) {
 	// "Duration  2.71s" or, for a short run, "Duration  284ms"
 	// The summary prints "Start at" on the line before "Duration". Taking the last such pair in the
 	// summary output skips a Duration line a test logged and an earlier summary from a vitest run a
-	// test started itself. Output without "Start at" falls back to the first Duration line, as before.
+	// test started itself. Without summaryOutput, or without such a pair, the first Duration line is used.
 	const durationMatch =
-		[...cleanSummary.matchAll(/^[ \t]*Start at[ \t][^\n]*\n[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1) ??
+		(summaryOutput === undefined
+			? undefined
+			: [...cleanSummary.matchAll(/^[ \t]*Start at[ \t][^\n]*\n[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1)) ??
 		cleanOutput.match(/^[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/m);
 	if (durationMatch) {
 		result.duration = parseFloat(durationMatch[1]) * (durationMatch[2] === "ms" ? 1 : 1000);
