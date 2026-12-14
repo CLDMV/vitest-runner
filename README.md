@@ -438,7 +438,7 @@ When there are more blobs than `mergeBatchSize` (default `50`, CLI `--merge-batc
 
 - At or below the batch size nothing changes: one `vitest --mergeReports` over `blobsDir`.
 - The reduced blobs are written under the run's scratch directory (see `scratchDir`) and removed on every exit path. `blobsDir` itself is never modified by the reduction.
-- A reduced blob uses the installed Vitest's own `flatted` and `@vitest/istanbul-lib-coverage`, in the same layout the blob reporter writes. The layout is verified for Vitest 5.x. With any other Vitest major, or a blob that doesn't have that layout, the runner prints a warning and falls back to the single merge.
+- A reduced blob is written with `flatted` (a dependency of the runner; Vitest bundles its own copy) and the `@vitest/istanbul-lib-coverage` installed with Vitest or its coverage provider, in the same layout the blob reporter writes. The layout is verified for Vitest 5.x. With any other Vitest major, a blob that doesn't have that layout, or no `@vitest/istanbul-lib-coverage` to be found, the runner prints a warning and falls back to the single merge.
 - If a batch fails for any other reason (a batch process running out of heap, say), the merge fails with that batch's error and a hint to raise `mergeMaxOldSpaceMb` or lower `mergeBatchSize`. It doesn't fall back to one merge of every blob, which would only run out of memory too.
 - Each finished batch prints a progress line (`🧩 Merge round 1: batch 7/28 done (350/1354 blobs)`), and a line marks the start of the final merge, so a long merge keeps producing output for stall watchdogs. With `--coverage-quiet` or `json` these lines go to stderr.
 - `runMergeReports(blobsDir, opts)` takes the same `batchSize` (and an optional `scratchDir`, defaulting to a directory next to `blobsDir`) when called directly.
@@ -603,7 +603,7 @@ When a check fails, it names the files and shards involved. Otherwise it runs th
 
 - **Different paths:** shards that ran in a different directory (another runner's workspace) have their paths moved onto this checkout.
 - **`--extra <file…>`** adds istanbul `coverage-final.json` maps, such as browser coverage, before the summary and thresholds. Their paths can be relative, under this checkout, or under another checkout of the same repo (one foreign root per map). A path that doesn't name a file in this checkout fails the merge. `--extra` takes one file and can be repeated.
-- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`). It and `--extra` need vitest 5, and `merge` refuses them on another major.
+- **`--no-thresholds`** reports without the threshold check (needs `@vitest/coverage-v8`). `--extra` needs `@vitest/istanbul-lib-coverage`, which `@vitest/coverage-v8` or `@vitest/coverage-istanbul` installs; without it the merge fails with a problem naming the package. It and `--extra` need vitest 5, and `merge` refuses them on another major.
 - **Other options:** `--worst`, `--no-index`, `--index-granularity`, `--index-paths`, `--batch`, `--heap`, `--config` and `--conditions` work as their `run()` counterparts do.
 
 API: `merge({ blobs, extra, thresholds, worst, index: { granularity, paths } | false, batch, heap, config, args, conditions, json })`.
