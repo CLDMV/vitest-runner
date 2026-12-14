@@ -30,8 +30,9 @@
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
- * environmentModules]`. `flatted` and `@vitest/istanbul-lib-coverage` are loaded
- * from the installed vitest's own dependencies, never bundled. The layout was
+ * environmentModules]`. `flatted` is the runner's own dependency (vitest bundles
+ * its copy), and `@vitest/istanbul-lib-coverage` comes from the installed vitest or
+ * its coverage provider; neither is bundled into the runner. The layout was
  * verified against vitest 5.x; any other major, or any blob that doesn't have
  * that shape, makes the caller fall back to the single merge.
  */
@@ -114,16 +115,60 @@ export function isSupportedVitestVersion(version) {
 }
 
 /**
- * Load `flatted` and `@vitest/istanbul-lib-coverage` from the installed vitest's
- * own dependencies, so the reducer reads and writes blobs with the same code vitest uses.
+ * Load `flatted`, the serializer vitest writes blobs with. vitest bundles its own copy and
+ * doesn't list flatted as a dependency, so it can't be loaded from vitest's folder unless
+ * something else in the project (eslint, through flat-cache) happens to hoist it. The runner
+ * depends on flatted itself instead (#218).
+ *
+ * @returns {Promise<{ parse: Function, stringify: Function }>}
+ */
+export async function loadFlatted() {
+	return createRequire(import.meta.url)("flatted");
+}
+
+/** Coverage providers that bring `@vitest/istanbul-lib-coverage` with them. */
+const COVERAGE_PROVIDER_PACKAGES = ["@vitest/coverage-v8", "@vitest/coverage-istanbul"];
+
+/**
+ * Resolve `@vitest/istanbul-lib-coverage` for the installed vitest: from vitest's folder (it
+ * is usually hoisted next to vitest), else from inside the coverage provider that depends
+ * on it, which is where npm leaves it when it can't be hoisted.
+ *
+ * @param {string} vitestDir - The vitest package directory.
+ * @returns {string} The resolved entry file.
+ */
+function resolveLibCoverage(vitestDir) {
+	const fromVitest = createRequire(path.join(vitestDir, "package.json"));
+	try {
+		return fromVitest.resolve("@vitest/istanbul-lib-coverage");
+	} catch {
+		// not reachable from vitest's folder; try the coverage providers below
+	}
+	const searchDirs = fromVitest.resolve.paths("@vitest/istanbul-lib-coverage") ?? [];
+	for (const name of COVERAGE_PROVIDER_PACKAGES) {
+		for (const dir of searchDirs) {
+			const pkgJson = path.join(dir, name, "package.json");
+			if (!fsSync.existsSync(pkgJson)) continue;
+			try {
+				return createRequire(pkgJson).resolve("@vitest/istanbul-lib-coverage");
+			} catch {
+				// this copy of the provider doesn't carry it; keep looking
+			}
+		}
+	}
+	throw new Error(`Cannot find @vitest/istanbul-lib-coverage from vitest (${vitestDir}) or from ${COVERAGE_PROVIDER_PACKAGES.join(" / ")}`);
+}
+
+/**
+ * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries the reducer reads
+ * and writes blobs with.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
  * @returns {Promise<{ flatted: { parse: Function, stringify: Function }, libCoverage: { createCoverageMap: Function } }>}
  */
 export async function loadBlobLibraries(vitestDir) {
-	const require = createRequire(path.join(vitestDir, "package.json"));
-	const flatted = require("flatted");
-	const libCoverage = await import(pathToFileURL(require.resolve("@vitest/istanbul-lib-coverage")).href);
+	const flatted = await loadFlatted();
+	const libCoverage = await import(pathToFileURL(resolveLibCoverage(vitestDir)).href);
 	return { flatted, libCoverage };
 }
 
@@ -248,7 +293,7 @@ export class EnvironmentModulesAccumulator {
  * @param {string[]} opts.inputs - Blob files to merge.
  * @param {string} opts.output - Path of the merged blob to write.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
- * @param {{ parse: Function, stringify: Function }} opts.flatted - vitest's `flatted`.
+ * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function }} opts.libCoverage - vitest's `@vitest/istanbul-lib-coverage`.
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.

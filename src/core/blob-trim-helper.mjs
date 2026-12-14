@@ -17,7 +17,7 @@
  * @fileoverview Helper process started by trimBlobInHelper() (see blob-trim.mjs).
  *
  * Finds the vitest package that owns `vitestBin`, and when it is a supported
- * major, trims one blob in place with that vitest's own `flatted`, then exits.
+ * major, trims one blob in place with `flatted`, then exits.
  * With no vitest found, or another major, the blob is left alone.
  *
  * Argument: a JSON job `{ file, vitestBin, keepFull }`.

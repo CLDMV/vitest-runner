@@ -116,7 +116,7 @@ export function stripPassingLogs(files) {
  * @param {string} opts.file - Blob path.
  * @param {string} opts.expectedVersion - Installed vitest version; a blob written by another version is left alone.
  * @param {boolean} opts.keepFull - Keep every coverage entry (still drops passing files' logs).
- * @param {{ parse: Function, stringify: Function }} opts.flatted - vitest's `flatted`.
+ * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @returns {Promise<{ trimmed: boolean, kept?: number, dropped?: number, logs?: number }>} `trimmed: false` when the blob was left alone.
  */
 export async function trimBlobFile({ file, expectedVersion, keepFull, flatted }) {

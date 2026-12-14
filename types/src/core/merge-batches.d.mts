@@ -30,8 +30,20 @@ export function findVitestPackage(vitestBin: string): {
  */
 export function isSupportedVitestVersion(version: string): boolean;
 /**
- * Load `flatted` and `@vitest/istanbul-lib-coverage` from the installed vitest's
- * own dependencies, so the reducer reads and writes blobs with the same code vitest uses.
+ * Load `flatted`, the serializer vitest writes blobs with. vitest bundles its own copy and
+ * doesn't list flatted as a dependency, so it can't be loaded from vitest's folder unless
+ * something else in the project (eslint, through flat-cache) happens to hoist it. The runner
+ * depends on flatted itself instead (#218).
+ *
+ * @returns {Promise<{ parse: Function, stringify: Function }>}
+ */
+export function loadFlatted(): Promise<{
+    parse: Function;
+    stringify: Function;
+}>;
+/**
+ * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries the reducer reads
+ * and writes blobs with.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
  * @returns {Promise<{ flatted: { parse: Function, stringify: Function }, libCoverage: { createCoverageMap: Function } }>}
@@ -67,7 +79,7 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * @param {string[]} opts.inputs - Blob files to merge.
  * @param {string} opts.output - Path of the merged blob to write.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
- * @param {{ parse: Function, stringify: Function }} opts.flatted - vitest's `flatted`.
+ * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function }} opts.libCoverage - vitest's `@vitest/istanbul-lib-coverage`.
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
