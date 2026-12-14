@@ -28,7 +28,13 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadBlobLibraries, loadFlatted, requireLibCoverage } from "../../src/core/merge-batches.mjs";
+import {
+	loadBlobLibraries,
+	loadFlatted,
+	reduceBlobFiles,
+	requireLibCoverage,
+	UnsupportedBlobError
+} from "../../src/core/merge-batches.mjs";
 
 let root;
 
@@ -104,6 +110,47 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		expect(lib.createCoverageMap()).toEqual({ nested: true });
 	});
 
+	it("finds a provider whose entry is in dist/, under a nameless dist/package.json", async () => {
+		await write(
+			"node_modules/@vitest/coverage-v8/package.json",
+			JSON.stringify({ name: "@vitest/coverage-v8", version: "5.1.2", main: "dist/index.js" })
+		);
+		await write("node_modules/@vitest/coverage-v8/dist/package.json", JSON.stringify({ type: "commonjs" }));
+		await write("node_modules/@vitest/coverage-v8/dist/index.js", "module.exports = {};\n");
+		await pkg(
+			"node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("dist")
+		);
+
+		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
+
+		expect(lib.createCoverageMap()).toEqual({ dist: true });
+	});
+
+	it("prefers the provider's own copy over one hoisted next to vitest", async () => {
+		await pkg("node_modules/@vitest/istanbul-lib-coverage", "@vitest/istanbul-lib-coverage", libCoverage("hoisted"));
+		await pkg("node_modules/@vitest/coverage-v8", "@vitest/coverage-v8");
+		await pkg(
+			"node_modules/@vitest/coverage-v8/node_modules/@vitest/istanbul-lib-coverage",
+			"@vitest/istanbul-lib-coverage",
+			libCoverage("provider")
+		);
+
+		const { libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
+
+		expect(lib.createCoverageMap()).toEqual({ provider: true });
+	});
+
+	it("leaves libCoverage null when the library is installed but broken", async () => {
+		await pkg("node_modules/@vitest/istanbul-lib-coverage", "@vitest/istanbul-lib-coverage", "throw new Error('broken install');\n");
+
+		const { flatted, libCoverage: lib } = await loadBlobLibraries(vitestDir(), { cwd: root });
+
+		expect(typeof flatted.parse).toBe("function");
+		expect(lib).toBeNull();
+	});
+
 	it("finds @vitest/istanbul-lib-coverage nested under @vitest/coverage-istanbul", async () => {
 		await pkg("node_modules/@vitest/coverage-istanbul", "@vitest/coverage-istanbul");
 		await pkg(
@@ -152,5 +199,15 @@ describe("loadBlobLibraries without a hoisted flatted (#218)", () => {
 		expect(typeof flatted.parse).toBe("function");
 		expect(lib).toBeNull();
 		expect(() => requireLibCoverage(lib)).toThrow(/@vitest\/istanbul-lib-coverage/);
+	});
+
+	it("makes the batch reducer refuse a blob with coverage, so the merge falls back", async () => {
+		const flatted = await loadFlatted();
+		const input = path.join(root, "a.blob");
+		await fs.writeFile(input, flatted.stringify(["5.1.2", [], [], { "/src/a.mjs": {} }, 1, {}]));
+
+		await expect(
+			reduceBlobFiles({ inputs: [input], output: path.join(root, "out.blob"), expectedVersion: "5.1.2", flatted, libCoverage: null })
+		).rejects.toThrow(UnsupportedBlobError);
 	});
 });

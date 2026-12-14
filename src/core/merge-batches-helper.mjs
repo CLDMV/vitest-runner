@@ -26,12 +26,12 @@
  */
 
 import fs from "node:fs/promises";
-import { loadBlobLibraries, reduceBlobFiles, requireLibCoverage, UnsupportedBlobError, UNSUPPORTED_EXIT_CODE } from "./merge-batches.mjs";
+import { loadBlobLibraries, reduceBlobFiles, UnsupportedBlobError, UNSUPPORTED_EXIT_CODE } from "./merge-batches.mjs";
 
 try {
 	const { vitestDir, expectedVersion, inputs, output } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
 	const { flatted, libCoverage } = await loadBlobLibraries(vitestDir);
-	await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage: requireLibCoverage(libCoverage) });
+	await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage });
 	process.stdout.write(`\n${JSON.stringify({ ok: true })}\n`);
 	process.exit(0);
 } catch (error) {

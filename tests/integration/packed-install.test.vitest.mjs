@@ -108,9 +108,14 @@ describe.runIf(import.meta.env.MODE === "dist" && process.env.VITEST_RUNNER_SKIP
 			if (work) await fs.rm(work, { recursive: true, force: true });
 		});
 
-		it("has no eslint or flat-cache that would hoist flatted", () => {
+		it("has no eslint or flat-cache in the tree, so flatted can only come from the runner", () => {
 			expect(existsSync(path.join(consumer, "node_modules", "eslint"))).toBe(false);
 			expect(existsSync(path.join(consumer, "node_modules", "flat-cache"))).toBe(false);
+			const flattedOwners = JSON.parse(readFileSync(path.join(consumer, "package-lock.json"), "utf8")).packages;
+			const dependents = Object.entries(flattedOwners)
+				.filter(([, meta]) => meta.dependencies?.flatted)
+				.map(([name]) => name);
+			expect(dependents).toEqual(["node_modules/@cldmv/vitest-runner"]);
 		});
 
 		it("writes the coverage index on a batched coverage run", () => {

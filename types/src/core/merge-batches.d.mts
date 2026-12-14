@@ -43,9 +43,9 @@ export function loadFlatted(): Promise<{
 }>;
 /**
  * Load `flatted` and `@vitest/istanbul-lib-coverage`, the two libraries blobs are read
- * and written with. `libCoverage` is `null` when it can't be found: the coverage index
- * and blob trimming only need `flatted`, and the callers that build coverage maps check
- * for it with {@link requireLibCoverage}.
+ * and written with. `libCoverage` is `null` when it can't be found or loaded: the coverage
+ * index and blob trimming only need `flatted`, the batch reducer then falls back to the
+ * single merge, and `merge --extra` checks for it with {@link requireLibCoverage}.
  *
  * @param {string} vitestDir - The vitest package directory (see {@link findVitestPackage}).
  * @param {{ cwd?: string }} [opts] - `cwd`: project directory (default `process.cwd()`).
@@ -96,7 +96,7 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * @param {string} opts.output - Path of the merged blob to write.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
- * @param {{ createCoverageMap: Function }} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries).
+ * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
  * @returns {Promise<void>}
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  */
@@ -110,7 +110,7 @@ export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libC
     };
     libCoverage: {
         createCoverageMap: Function;
-    };
+    } | null;
 }): Promise<void>;
 /**
  * Split `items` into consecutive groups of at most `size`.
