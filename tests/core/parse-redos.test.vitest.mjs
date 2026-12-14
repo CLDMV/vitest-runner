@@ -62,12 +62,20 @@ describe("parseVitestOutput on long runs of spaces, blank lines and digits", () 
 // Vitest prints a short run's duration in milliseconds ("Duration  284ms"), which the parse used to miss.
 describe("parseVitestOutput duration", () => {
 	it("reads a duration in milliseconds as well as in seconds", () => {
-		expect(parseVitestOutput("   Duration  284ms (transform 3ms)\n").duration).toBe(284);
-		expect(parseVitestOutput("   Duration  2.71s (tests 96%)\n").duration).toBe(2710);
+		expect(parseVitestOutput("   Start at  10:00:00\n   Duration  284ms (transform 3ms)\n").duration).toBe(284);
+		expect(parseVitestOutput("   Start at  10:00:00\n   Duration  2.71s (tests 96%)\n").duration).toBe(2710);
 	});
 
 	it("takes the last Duration line, not one a test printed earlier", () => {
-		const output = "   Duration  81ms (transform 46%)\nlog: Duration  12ms\n Test Files  1 passed (1)\n   Duration  2.45s (tests 93%)\n";
+		const output =
+			"   Start at  10:00:00\n   Duration  81ms (transform 46%)\nlog: Duration  12ms\n Test Files  1 passed (1)\n   Start at  10:00:01\n   Duration  2.45s (tests 93%)\n";
 		expect(parseVitestOutput(output).duration).toBe(2450);
+	});
+
+	it("ignores a Duration line a test wrote to stderr after the summary", () => {
+		// spawn.mjs parses stdout, then stderr, so a test's console.error lands after vitest's summary.
+		const output =
+			" Test Files  1 passed (1)\n   Start at  10:00:00\n   Duration  2.60s (tests 90%)\n\nstderr | a.test.vitest.mjs > x\nDuration 12ms\n";
+		expect(parseVitestOutput(output).duration).toBe(2600);
 	});
 });

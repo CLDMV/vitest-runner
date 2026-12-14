@@ -84,9 +84,12 @@ export function parseVitestOutput(output) {
 	}
 
 	// "Duration  2.71s" or, for a short run, "Duration  284ms"
-	// Vitest prints its own summary last, so take the last Duration line: a test that logs one
-	// (or runs vitest itself) prints an earlier one.
-	const durationMatch = [...cleanOutput.matchAll(/^[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1);
+	// The summary prints "Start at" on the line before "Duration". Taking the last such pair skips a
+	// Duration line a test logged (stdout or stderr) and an earlier summary from a vitest run a test
+	// started itself. Output without "Start at" falls back to the first Duration line, as before.
+	const durationMatch =
+		[...cleanOutput.matchAll(/^[ \t]*Start at[ \t][^\n]*\n[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/gm)].at(-1) ??
+		cleanOutput.match(/^[ \t]*Duration[ \t]+([\d.]+)(ms|s)\b/m);
 	if (durationMatch) {
 		result.duration = parseFloat(durationMatch[1]) * (durationMatch[2] === "ms" ? 1 : 1000);
 	}
