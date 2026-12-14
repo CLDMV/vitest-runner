@@ -101,13 +101,15 @@ export function parseMergeArguments(argv) {
 		else if (arg === "--no-thresholds") out.thresholds = false;
 		else if (flag === "--worst") out.worst = integer(flag, value());
 		else if (arg === "--no-index") out.index = false;
-		else if (flag === "--index-granularity") out.granularity = value();
-		else if (flag === "--index-paths") out.paths = value();
+		else if (flag === "--index-granularity") out.granularity = required(flag, value());
+		else if (flag === "--index-paths") out.paths = required(flag, value());
 		else if (flag === "--batch") out.batch = integer(flag, value());
 		else if (flag === "--heap") out.heap = integer(flag, value());
-		else if (flag === "--config") out.config = value();
+		else if (flag === "--config") out.config = required(flag, value());
 		else if (arg === "--json") out.json = true;
 		else if (arg === "--help" || arg === "-h") out.help = true;
+		// merge always runs with coverage.
+		else if (arg === "--coverage") continue;
 		else if (arg.startsWith("--") && inline !== undefined) out.args.push(arg);
 		else if (arg.startsWith("-")) {
 			// A vitest flag's value written as a separate word would be read as a shard directory.

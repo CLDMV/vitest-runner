@@ -299,6 +299,61 @@ describe("run({ shard }) + merge()", () => {
 		expect((await readJson(coverageDir, "coverage-summary.json")).total).toBeDefined();
 	}, 180_000);
 
+	it("records the resolved root, and clears an earlier manifest even when the run fails early", async () => {
+		const blobsDir = path.join(WORK, "root-check");
+		await run({
+			cwd: `${FIXTURE}${path.sep}`,
+			testDir: CASES,
+			vitestConfig: CONFIG,
+			shard: { index: 1, total: 5 },
+			blobsDir,
+			json: true,
+			workers: 1,
+			fsModuleCachePath: false,
+			scratchDir: path.join(WORK, "root-check-scratch")
+		});
+		expect((await readJson(blobsDir, "shard-1-of-5.json")).root).toBe(FIXTURE);
+
+		await fs.writeFile(path.join(blobsDir, "shard-2-of-5.json"), "{}");
+		await run({
+			cwd: FIXTURE,
+			testListFile: path.join(WORK, "no-such-list.json"),
+			shard: { index: 2, total: 5 },
+			blobsDir,
+			json: true,
+			fsModuleCachePath: false,
+			scratchDir: path.join(WORK, "root-check-scratch")
+		}).catch(() => {});
+		const left = await fs.readdir(blobsDir).catch(() => []);
+		expect(left.filter((n) => n.startsWith("shard-"))).not.toContain("shard-2-of-5.json");
+		expect(left).not.toContain("shard-1-of-5.json");
+	}, 120_000);
+
+	it("thresholds: false accepts a shard that recorded no provider, as long as another recorded v8", async () => {
+		const dirs = [];
+		for (const k of [1, 2]) {
+			const dir = path.join(WORK, "provider", `shard-${k}`);
+			await fs.cp(path.join(WORK, "n2", `shard-${k}`), dir, { recursive: true });
+			dirs.push(dir);
+		}
+		const manifestFile = path.join(dirs[1], "shard-2-of-2.json");
+		await fs.writeFile(manifestFile, JSON.stringify({ ...(await readJson(dirs[1], "shard-2-of-2.json")), provider: null }));
+		const ok = await merge({
+			cwd: FIXTURE,
+			config: CONFIG,
+			blobs: dirs,
+			thresholds: false,
+			args: [`--coverage.reportsDirectory=${path.join(WORK, "provider", "coverage")}`],
+			json: true
+		});
+		expect(ok.exitCode).toBe(0);
+		const first = path.join(dirs[0], "shard-1-of-2.json");
+		await fs.writeFile(first, JSON.stringify({ ...(await readJson(dirs[0], "shard-1-of-2.json")), provider: "istanbul" }));
+		const refused = await merge({ cwd: FIXTURE, config: CONFIG, blobs: dirs, thresholds: false, json: true });
+		expect(refused.exitCode).toBe(1);
+		expect(refused.problems.join("\n")).toMatch(/needs the v8 coverage provider/);
+	}, 120_000);
+
 	it("rejects mergeReports: true on a shard, and conflicting shard values", async () => {
 		await expect(run({ cwd: FIXTURE, shard: { index: 1, total: 2 }, mergeReports: true })).rejects.toThrow(/can't merge its own coverage/);
 		await expect(run({ cwd: FIXTURE, shard: "1/2", vitestArgs: ["--shard=2/2"] })).rejects.toThrow(/disagree/);

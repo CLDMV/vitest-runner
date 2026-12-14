@@ -468,6 +468,8 @@ describe("CLI parsing", () => {
 		expect(parseArguments(["--shard", "2/3"]).vitestPassthroughArgs).toEqual([]);
 		expect(parseArguments([]).shard).toBeUndefined();
 		expect(() => parseArguments(["--shard", "4/3"])).toThrow(TypeError);
+		expect(() => parseArguments(["--shard"])).toThrow(/--shard needs a value/);
+		expect(() => parseArguments(["--shard", "--coverage", "2/4"])).toThrow(/--shard needs a value/);
 	});
 
 	it("parses merge's arguments", () => {
@@ -513,6 +515,10 @@ describe("CLI parsing", () => {
 		expect(parseMergeArguments(["-h"]).help).toBe(true);
 		expect(() => parseMergeArguments(["--worst", "x"])).toThrow(/whole number/);
 		expect(() => parseMergeArguments(["--extra"])).toThrow(/needs a value/);
+		expect(() => parseMergeArguments(["b/1", "--config"])).toThrow(/--config needs a value/);
+		expect(() => parseMergeArguments(["b/1", "--config", "--json"])).toThrow(/--config needs a value/);
+		expect(() => parseMergeArguments(["b/1", "--index-paths"])).toThrow(/needs a value/);
+		expect(parseMergeArguments(["b/1", "--coverage"]).args).toEqual([]);
 		// A vitest option's value as a separate word would be taken for a shard directory.
 		expect(() => parseMergeArguments(["b/1", "--coverage.reportsDirectory", "out"])).toThrow(/--coverage.reportsDirectory=<value>/);
 	});

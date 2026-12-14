@@ -354,6 +354,8 @@ async function runImpl(opts, scratchRoot) {
 	const emitTextOutput = !json;
 	/** Already `{ index, total }` here (see resolveShardOption). */
 	const shard = /** @type {import("./core/shard.mjs").Shard | undefined} */ (opts.shard);
+	// Before anything that can fail: a shard that stops early must not leave an earlier attempt's manifest behind.
+	if (shard) await fs.rm(path.resolve(cwd, blobsDirOpt ?? ".vitest-coverage-blobs"), { recursive: true, force: true });
 	// A shard leaves its blobs for merge() (see resolveShardOption).
 	const mergeReports = shard ? false : (opts.mergeReports ?? true);
 
@@ -638,7 +640,7 @@ async function runImpl(opts, scratchRoot) {
 			const manifestPath = await writeManifest(blobsDir, {
 				index: shard.index,
 				total: shard.total,
-				root: cwd,
+				root: path.resolve(cwd),
 				digest: sharded.digest,
 				list: sharded.list,
 				files: allTestFiles.map((f) => normalizeTestPath(f, cwd)),
@@ -953,7 +955,7 @@ async function runImpl(opts, scratchRoot) {
 		const manifestPath = await writeManifest(shardDir, {
 			index: shard.index,
 			total: shard.total,
-			root: cwd,
+			root: path.resolve(cwd),
 			digest: sharded.digest,
 			list: sharded.list,
 			files: testFiles.map((f) => normalizeTestPath(f, cwd)),

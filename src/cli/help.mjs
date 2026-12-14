@@ -35,7 +35,7 @@ ${chalk.bold("USAGE:")}
   vitest-runner [OPTIONS] [PATTERNS]
   vitest-runner merge <dir...> [OPTIONS]   Merge --shard coverage runs (see merge --help)
   vitest-runner check <dir...>             Check a plain --shard run's manifests (see check --help)
-  (To run test files matching "merge" or "check", write the pattern as ./merge or ./check.)
+  (To run test files matching "merge" or "check", put any runner flag first: vitest-runner --workers 4 merge)
 
 ${chalk.bold("SPECIAL FLAGS:")}
   --test-list <file>      Run only the files listed in a JSON array file

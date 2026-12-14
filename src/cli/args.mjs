@@ -209,7 +209,9 @@ export function parseArguments(args) {
 		} else if (arg.startsWith("--scratch-dir=")) {
 			scratchDir = arg.slice("--scratch-dir=".length);
 		} else if (arg === "--shard") {
-			shard = parseShard(args[++i]);
+			const value = args[++i];
+			if (value === undefined || value.startsWith("-")) throw new TypeError("vitest-runner: --shard needs a value like 2/4");
+			shard = parseShard(value);
 		} else if (arg.startsWith("--shard=")) {
 			shard = parseShard(arg.slice("--shard=".length));
 		} else if (arg === "--help" || arg === "-h") {

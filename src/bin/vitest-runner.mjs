@@ -37,7 +37,14 @@ import { stripAnsi } from "../utils/ansi.mjs";
 if (process.argv[2] === "merge") process.exit(await runMergeCommand(process.argv.slice(3)));
 if (process.argv[2] === "check") process.exit(await runCheckCommand(process.argv.slice(3)));
 
-const args = parseArguments(process.argv.slice(2));
+/** @type {ReturnType<typeof parseArguments>} */
+let args;
+try {
+	args = parseArguments(process.argv.slice(2));
+} catch (err) {
+	console.error(/** @type {Error} */ (err)?.message ?? err);
+	process.exit(1);
+}
 
 if (args.help) {
 	showHelp();

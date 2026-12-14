@@ -105,5 +105,9 @@ describe("vitest-runner CLI", () => {
 		expect(check.stdout).toContain("vitest-runner check <dir...>");
 		const bad = spawnSync(process.execPath, [BIN, "merge", "--worst", "x"], { cwd: ROOT, encoding: "utf8" });
 		expect(bad.status).toBe(1);
+		const noShard = spawnSync(process.execPath, [BIN, "--shard"], { cwd: ROOT, encoding: "utf8" });
+		expect(noShard.status).toBe(1);
+		expect(noShard.stderr).toContain("--shard needs a value");
+		expect(noShard.stderr).not.toMatch(/\n\s+at /);
 	});
 });

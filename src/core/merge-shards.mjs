@@ -237,8 +237,9 @@ export async function merge(opts) {
 	if (duplicate.length > 0) problems.push(`blob names repeat across shards: ${[...new Set(duplicate)].join(", ")}`);
 	const extraFiles = extra.map((f) => path.resolve(cwd, f));
 	for (const f of extraFiles) if (!existsSync(f)) problems.push(`extra coverage map ${f} doesn't exist`);
-	if (!thresholds && manifests.some((m) => m.provider !== "v8")) {
-		problems.push("thresholds: false needs the v8 coverage provider (the shards used another, or didn't record one)");
+	// A shard whose untested-files pass failed records no provider; the others say what the config uses.
+	if (!thresholds && (manifests.some((m) => m.provider && m.provider !== "v8") || !manifests.some((m) => m.provider === "v8"))) {
+		problems.push("thresholds: false needs the v8 coverage provider (the shards used another, or none recorded one)");
 	}
 	const coverageV8 = thresholds ? null : resolveCoverageV8(cwd);
 	if (!thresholds && !coverageV8) problems.push("thresholds: false needs @vitest/coverage-v8 installed");
