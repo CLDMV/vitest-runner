@@ -43,7 +43,7 @@ export type RunOptions = {
      */
     testDir?: string;
     /**
-     * - Explicit vitest config path; auto-detected from `cwd` when omitted.
+     * - Explicit vitest config path; auto-detected from `cwd` when omitted. A `--config` / `-c` in `vitestArgs` takes its place and is used for every child, the coverage merge included.
      */
     vitestConfig?: string;
     /**
