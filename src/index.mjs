@@ -94,7 +94,7 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @property {string[]} [testPatterns=[]] - File / folder patterns to filter (empty = all files in `testDir`).
  * @property {string} [testListFile] - Path to a JSON array of test file paths; when set, scanning is skipped.
  * @property {RegExp} [testFilePattern] - Regex matched against file names when scanning (default: `*.test.vitest.{js,mjs,cjs}`).
- * @property {string[]} [vitestArgs=[]] - Extra CLI args forwarded verbatim to every vitest invocation.
+ * @property {string[]} [vitestArgs=[]] - Extra CLI args forwarded verbatim to every vitest invocation, except `--config` / `-c`, which is taken out and used as `vitestConfig` (see there).
  * @property {boolean} [showErrorDetails=true] - Print inline error blocks under each failed file.
  * @property {boolean} [coverageQuiet=false] - Suppress per-file output; show only progress bar + summaries.
  * @property {boolean} [suppressFileOutput=false] - Suppress per-file runner output blocks in all modes.
@@ -263,6 +263,7 @@ function shardConfigPath(cwd, vitestConfig) {
  * would reach the per-file runs but not the merge, which only gets the `--coverage.*` args.
  * @param {string[]} args
  * @returns {{ args: string[], config: string | undefined }}
+ * @throws {TypeError} When a `--config` / `-c` has no value (or an empty one, or another flag in its place).
  */
 function extractConfigArg(args) {
 	/** @type {string[]} */
@@ -271,9 +272,16 @@ function extractConfigArg(args) {
 	let config;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i];
-		if ((arg === "--config" || arg === "-c") && i + 1 < args.length) config = args[++i];
-		else if (arg.startsWith("--config=")) config = arg.slice("--config=".length);
-		else rest.push(arg);
+		let value;
+		if (arg === "--config" || arg === "-c") value = args[++i];
+		else if (arg.startsWith("--config=")) value = arg.slice("--config=".length);
+		else {
+			rest.push(arg);
+			continue;
+		}
+		if (value === undefined || value === "" || value.startsWith("-"))
+			throw new TypeError(`vitest-runner: ${arg.split("=")[0]} needs a value`);
+		config = value;
 	}
 	return { args: rest, config };
 }
@@ -495,7 +503,8 @@ async function runImpl(opts, scratchRoot) {
 						suppressFileOutput,
 						suppressPassingFiles,
 						topSummary,
-						vitestArgs
+						vitestArgs,
+						vitestConfig
 					}
 				};
 			}
@@ -727,7 +736,8 @@ async function runImpl(opts, scratchRoot) {
 						topSummary,
 						showErrorDetails,
 						worstCoverageCount,
-						vitestArgs
+						vitestArgs,
+						vitestConfig
 					},
 					totals: {
 						testFiles: allTestFiles.length,
@@ -825,7 +835,8 @@ async function runImpl(opts, scratchRoot) {
 					topSummary,
 					showErrorDetails,
 					worstCoverageCount,
-					vitestArgs
+					vitestArgs,
+					vitestConfig
 				},
 				totals: {
 					testFiles: allTestFiles.length,
@@ -894,7 +905,8 @@ async function runImpl(opts, scratchRoot) {
 					suppressFileOutput,
 					suppressPassingFiles,
 					topSummary,
-					vitestArgs
+					vitestArgs,
+					vitestConfig
 				}
 			};
 		}
@@ -920,6 +932,7 @@ async function runImpl(opts, scratchRoot) {
 	if (emitTextOutput && !suppressFileOutput) {
 		console.log(`⚙️  Workers: ${workers}`);
 		if (maxOldSpaceMb) console.log(`🧠 Heap limit: ${maxOldSpaceMb} MB`);
+		if (vitestConfig) console.log(`🔧 Vitest config: ${vitestConfig}`);
 		if (vitestArgs.length > 0) console.log(`🔧 Vitest args: ${vitestArgs.join(" ")}`);
 		console.log("");
 	}
@@ -1046,7 +1059,8 @@ async function runImpl(opts, scratchRoot) {
 				topSummary,
 				showErrorDetails,
 				worstCoverageCount,
-				vitestArgs
+				vitestArgs,
+				vitestConfig
 			},
 			totals: {
 				testFilesPass: totalTestFilesPass,

@@ -59,7 +59,7 @@ export type RunOptions = {
      */
     testFilePattern?: RegExp;
     /**
-     * - Extra CLI args forwarded verbatim to every vitest invocation.
+     * - Extra CLI args forwarded verbatim to every vitest invocation, except `--config` / `-c`, which is taken out and used as `vitestConfig` (see there).
      */
     vitestArgs?: string[];
     /**

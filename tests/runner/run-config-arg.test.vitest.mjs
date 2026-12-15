@@ -63,19 +63,32 @@ async function runWith(name, configArgs) {
 
 describe("run() — --config passed through to vitest", () => {
 	it.each([
-		["--config <path>", ["--config", CONFIG]],
-		["--config=<path>", [`--config=${CONFIG}`]],
-		["-c <path>", ["-c", CONFIG]]
+		["--config <path>", "space", ["--config", CONFIG]],
+		["--config=<path>", "equals", [`--config=${CONFIG}`]],
+		["-c <path>", "short", ["-c", CONFIG]]
 	])(
 		"the merge writes the config's json-summary report with %s",
-		async (_label, configArgs) => {
-			const name = configArgs.join(" ").replace(/[^a-z]+/gi, "-");
+		async (_label, name, configArgs) => {
 			const { result, coverageDir } = await runWith(name, configArgs);
 			expect(result.exitCode).toBe(0);
 			expect(result.coverageSummary).toBeTruthy();
 			const summary = JSON.parse(await fs.readFile(path.join(coverageDir, "coverage-summary.json"), "utf8"));
 			expect(Object.keys(summary)).toContain("total");
+			// The JSON report names the config the run used, and the args no longer carry it.
+			expect(result.options.vitestConfig).toBe(CONFIG);
+			expect(result.options.vitestArgs.some((a) => a === "-c" || a.startsWith("--config"))).toBe(false);
 		},
 		120_000
 	);
+
+	it.each([
+		["a trailing --config", ["--coverage", "--config"], "--config"],
+		["a trailing -c", ["--coverage", "-c"], "-c"],
+		["an empty --config=", ["--config="], "--config"],
+		["a flag in place of the path", ["--config", "--coverage"], "--config"]
+	])("rejects %s", async (_label, vitestArgs, flag) => {
+		await expect(run({ cwd: CASES, testDir: CASES, vitestConfig: CONFIG, vitestArgs, json: true })).rejects.toThrow(
+			`vitest-runner: ${flag} needs a value`
+		);
+	});
 });
