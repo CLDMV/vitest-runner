@@ -257,7 +257,7 @@ function shardConfigPath(cwd, vitestConfig) {
 }
 
 /**
- * Take `--config` / `-c` out of the args passed through to vitest. That config is the one
+ * Take `--config` / `-c` (with the path as the next arg or after `=`) out of the args passed through to vitest. That config is the one
  * vitest runs every file with, so run() uses it for every child, the merge included, in
  * place of `vitestConfig` (the last one given wins, as in vitest). Left in the args, it
  * would reach the per-file runs but not the merge, which only gets the `--coverage.*` args.
@@ -274,7 +274,7 @@ function extractConfigArg(args) {
 		const arg = args[i];
 		let value;
 		if (arg === "--config" || arg === "-c") value = args[++i];
-		else if (arg.startsWith("--config=")) value = arg.slice("--config=".length);
+		else if (arg.startsWith("--config=") || arg.startsWith("-c=")) value = arg.slice(arg.indexOf("=") + 1);
 		else {
 			rest.push(arg);
 			continue;

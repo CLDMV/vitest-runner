@@ -65,7 +65,8 @@ describe("run() — --config passed through to vitest", () => {
 	it.each([
 		["--config <path>", "space", ["--config", CONFIG]],
 		["--config=<path>", "equals", [`--config=${CONFIG}`]],
-		["-c <path>", "short", ["-c", CONFIG]]
+		["-c <path>", "short", ["-c", CONFIG]],
+		["-c=<path>", "short-equals", [`-c=${CONFIG}`]]
 	])(
 		"the merge writes the config's json-summary report with %s",
 		async (_label, name, configArgs) => {
@@ -85,6 +86,7 @@ describe("run() — --config passed through to vitest", () => {
 		["a trailing --config", ["--coverage", "--config"], "--config"],
 		["a trailing -c", ["--coverage", "-c"], "-c"],
 		["an empty --config=", ["--config="], "--config"],
+		["an empty -c=", ["-c="], "-c"],
 		["a flag in place of the path", ["--config", "--coverage"], "--config"]
 	])("rejects %s", async (_label, vitestArgs, flag) => {
 		await expect(run({ cwd: CASES, testDir: CASES, vitestConfig: CONFIG, vitestArgs, json: true })).rejects.toThrow(
