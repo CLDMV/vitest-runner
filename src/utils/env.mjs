@@ -18,6 +18,8 @@
  * @module vitest-runner/src/utils/env
  */
 
+import { HEARTBEAT_FD_ENV } from "../core/heartbeat-reporter.mjs";
+
 /**
  * Build a `NODE_OPTIONS` string suitable for passing to child vitest processes.
  *
@@ -54,12 +56,17 @@ export function buildNodeOptions({ maxOldSpaceMb, conditions = [], base = proces
 
 /**
  * Build the environment object for a vitest child process (or the fs module
- * cache helper, which must resolve the config the same way).
+ * cache helper, which must resolve the config the same way). It starts from
+ * `process.env` without `VITEST_RUNNER_HEARTBEAT_FD`, so a child only gets that
+ * variable through `extraEnv`, together with the pipe it names.
  * @param {{ maxOldSpaceMb?: number, conditions?: string[], nodeEnv?: string, extraEnv?: NodeJS.ProcessEnv }} opts
  * @returns {NodeJS.ProcessEnv}
  */
 export function buildEnv({ maxOldSpaceMb, conditions = [], nodeEnv = "development", extraEnv = {} }) {
 	const env = { ...process.env };
+	// The heartbeat pipe belongs to the process the runner started: a child gets the fd
+	// only when runSingleFile opens one for it and sets the variable through extraEnv.
+	delete env[HEARTBEAT_FD_ENV];
 	if (!env.NODE_ENV) env.NODE_ENV = nodeEnv;
 
 	const nodeOptions = buildNodeOptions({ maxOldSpaceMb, conditions, base: env.NODE_OPTIONS ?? "" });

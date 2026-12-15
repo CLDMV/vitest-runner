@@ -90,11 +90,11 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @typedef {Object} RunOptions
  * @property {string} [cwd=process.cwd()] - Absolute project root directory (defaults to `process.cwd()`).
  * @property {string} [testDir] - Directory to scan for test files (relative or absolute; defaults to `cwd`).
- * @property {string} [vitestConfig] - Explicit vitest config path; auto-detected from `cwd` when omitted.
+ * @property {string} [vitestConfig] - Explicit vitest config path; auto-detected from `cwd` when omitted. A `--config` / `-c` in `vitestArgs` takes its place and is used for every child, the coverage merge included.
  * @property {string[]} [testPatterns=[]] - File / folder patterns to filter (empty = all files in `testDir`).
  * @property {string} [testListFile] - Path to a JSON array of test file paths; when set, scanning is skipped.
  * @property {RegExp} [testFilePattern] - Regex matched against file names when scanning (default: `*.test.vitest.{js,mjs,cjs}`).
- * @property {string[]} [vitestArgs=[]] - Extra CLI args forwarded verbatim to every vitest invocation.
+ * @property {string[]} [vitestArgs=[]] - Extra CLI args forwarded verbatim to every vitest invocation, except `--config` / `-c`, which is taken out and used as `vitestConfig` (see there).
  * @property {boolean} [showErrorDetails=true] - Print inline error blocks under each failed file.
  * @property {boolean} [coverageQuiet=false] - Suppress per-file output; show only progress bar + summaries.
  * @property {boolean} [suppressFileOutput=false] - Suppress per-file runner output blocks in all modes.
@@ -250,18 +250,40 @@ function shardFailures(files, results, cwd) {
  * The vitest config a shard ran with, relative to its root, for `merge()` to default to.
  * @param {string} cwd
  * @param {string | undefined} vitestConfig
- * @param {string[]} [vitestArgs] - Arguments passed through to vitest.
  * @returns {string | null}
  */
-function shardConfigPath(cwd, vitestConfig, vitestArgs = []) {
-	// A --config passed through to vitest is the one vitest actually runs with.
-	let config = vitestConfig;
-	for (let i = 0; i < vitestArgs.length; i++) {
-		const arg = vitestArgs[i];
-		if (arg === "--config" || arg === "-c") config = vitestArgs[i + 1] ?? config;
-		else if (arg.startsWith("--config=")) config = arg.slice("--config=".length);
+function shardConfigPath(cwd, vitestConfig) {
+	return vitestConfig ? normalizeTestPath(path.resolve(cwd, vitestConfig), path.resolve(cwd)) : null;
+}
+
+/**
+ * Take `--config` / `-c` (with the path as the next arg or after `=`) out of the args passed through to vitest. That config is the one
+ * vitest runs every file with, so run() uses it for every child, the merge included, in
+ * place of `vitestConfig` (the last one given wins, as in vitest). Left in the args, it
+ * would reach the per-file runs but not the merge, which only gets the `--coverage.*` args.
+ * @param {string[]} args
+ * @returns {{ args: string[], config: string | undefined }}
+ * @throws {TypeError} When a `--config` / `-c` has no value (or an empty one, or another flag in its place).
+ */
+function extractConfigArg(args) {
+	/** @type {string[]} */
+	const rest = [];
+	/** @type {string | undefined} */
+	let config;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i];
+		let value;
+		if (arg === "--config" || arg === "-c") value = args[++i];
+		else if (arg.startsWith("--config=") || arg.startsWith("-c=")) value = arg.slice(arg.indexOf("=") + 1);
+		else {
+			rest.push(arg);
+			continue;
+		}
+		if (value === undefined || value === "" || value.startsWith("-"))
+			throw new TypeError(`vitest-runner: ${arg.split("=")[0]} needs a value`);
+		config = value;
 	}
-	return config ? normalizeTestPath(path.resolve(cwd, config), path.resolve(cwd)) : null;
+	return { args: rest, config };
 }
 
 /**
@@ -397,13 +419,14 @@ async function runImpl(opts, scratchRoot) {
 
 	// Resolve vitest binary and config
 	const vitestBin = resolveBin(cwd, "vitest", "vitest");
-	const vitestConfig = await resolveVitestConfig(cwd, opts.vitestConfig);
+	const { args: argsWithoutConfig, config: argConfig } = extractConfigArg(rawVitestArgs);
+	const vitestConfig = await resolveVitestConfig(cwd, argConfig ?? opts.vitestConfig);
 
 	/** Common spawn options shared across all child invocations. */
 	const spawnBase = { cwd, vitestBin, vitestConfig, conditions, nodeEnv };
 	const fileTimeouts = resolveFileTimeouts({ timeoutMs: fileTimeoutMs, idleTimeoutMs: fileIdleTimeoutMs });
 
-	const vitestArgs = [...rawVitestArgs];
+	const vitestArgs = argsWithoutConfig;
 
 	// fsModuleCache args for every child — see core/fs-cache.mjs. Kept apart from
 	// vitestArgs so reports and JSON output show only the caller's own args.
@@ -480,7 +503,8 @@ async function runImpl(opts, scratchRoot) {
 						suppressFileOutput,
 						suppressPassingFiles,
 						topSummary,
-						vitestArgs
+						vitestArgs,
+						vitestConfig
 					}
 				};
 			}
@@ -683,7 +707,7 @@ async function runImpl(opts, scratchRoot) {
 				coverage: true,
 				failed: shardFailures(allTestFiles, coverageResults, cwd),
 				commit: await resolveCommit(cwd),
-				config: shardConfigPath(cwd, vitestConfig, vitestArgs),
+				config: shardConfigPath(cwd, vitestConfig),
 				blobs,
 				full: shard.index === 1 && blobs.length > 0,
 				provider: untested.info?.provider ?? null
@@ -712,7 +736,8 @@ async function runImpl(opts, scratchRoot) {
 						topSummary,
 						showErrorDetails,
 						worstCoverageCount,
-						vitestArgs
+						vitestArgs,
+						vitestConfig
 					},
 					totals: {
 						testFiles: allTestFiles.length,
@@ -810,7 +835,8 @@ async function runImpl(opts, scratchRoot) {
 					topSummary,
 					showErrorDetails,
 					worstCoverageCount,
-					vitestArgs
+					vitestArgs,
+					vitestConfig
 				},
 				totals: {
 					testFiles: allTestFiles.length,
@@ -879,7 +905,8 @@ async function runImpl(opts, scratchRoot) {
 					suppressFileOutput,
 					suppressPassingFiles,
 					topSummary,
-					vitestArgs
+					vitestArgs,
+					vitestConfig
 				}
 			};
 		}
@@ -905,6 +932,7 @@ async function runImpl(opts, scratchRoot) {
 	if (emitTextOutput && !suppressFileOutput) {
 		console.log(`⚙️  Workers: ${workers}`);
 		if (maxOldSpaceMb) console.log(`🧠 Heap limit: ${maxOldSpaceMb} MB`);
+		if (vitestConfig) console.log(`🔧 Vitest config: ${vitestConfig}`);
 		if (vitestArgs.length > 0) console.log(`🔧 Vitest args: ${vitestArgs.join(" ")}`);
 		console.log("");
 	}
@@ -999,7 +1027,7 @@ async function runImpl(opts, scratchRoot) {
 			coverage: false,
 			failed: shardFailures(testFiles, results, cwd),
 			commit: await resolveCommit(cwd),
-			config: shardConfigPath(cwd, vitestConfig, vitestArgs),
+			config: shardConfigPath(cwd, vitestConfig),
 			blobs: [],
 			full: false
 		});
@@ -1031,7 +1059,8 @@ async function runImpl(opts, scratchRoot) {
 				topSummary,
 				showErrorDetails,
 				worstCoverageCount,
-				vitestArgs
+				vitestArgs,
+				vitestConfig
 			},
 			totals: {
 				testFilesPass: totalTestFilesPass,

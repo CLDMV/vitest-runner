@@ -43,7 +43,7 @@ export type RunOptions = {
      */
     testDir?: string;
     /**
-     * - Explicit vitest config path; auto-detected from `cwd` when omitted.
+     * - Explicit vitest config path; auto-detected from `cwd` when omitted. A `--config` / `-c` in `vitestArgs` takes its place and is used for every child, the coverage merge included.
      */
     vitestConfig?: string;
     /**
@@ -59,7 +59,7 @@ export type RunOptions = {
      */
     testFilePattern?: RegExp;
     /**
-     * - Extra CLI args forwarded verbatim to every vitest invocation.
+     * - Extra CLI args forwarded verbatim to every vitest invocation, except `--config` / `-c`, which is taken out and used as `vitestConfig` (see there).
      */
     vitestArgs?: string[];
     /**
