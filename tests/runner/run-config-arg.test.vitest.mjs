@@ -77,7 +77,7 @@ describe("run() — --config passed through to vitest", () => {
 			expect(Object.keys(summary)).toContain("total");
 			// The JSON report names the config the run used, and the args no longer carry it.
 			expect(result.options.vitestConfig).toBe(CONFIG);
-			expect(result.options.vitestArgs.some((a) => a === "-c" || a.startsWith("--config"))).toBe(false);
+			expect(result.options.vitestArgs.some((a) => a === "-c" || a.startsWith("-c=") || a.startsWith("--config"))).toBe(false);
 		},
 		120_000
 	);
