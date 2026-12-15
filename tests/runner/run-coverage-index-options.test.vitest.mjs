@@ -53,15 +53,20 @@ const PKG_ROOT = path.resolve(__dirname, "../..");
 const FIXTURES = path.join(PKG_ROOT, "tests", "fixtures");
 const BLOBS_ROOT = path.join(PKG_ROOT, "tmp", "test-blobs", `run-coverage-index-options-${process.pid}`);
 let n = 0;
-const run = (opts) =>
-	runnerRun({
+// Each run gets its own blobs and coverage folders. The merge is mocked, so a coverage folder
+// left at the default <cwd>/coverage would be the repo's real one, holding whatever another run
+// left there, and the summary step would read that.
+const run = (opts) => {
+	const dir = path.join(BLOBS_ROOT, String(n++));
+	return runnerRun({
 		cwd: PKG_ROOT,
 		testDir: path.join(FIXTURES, "passing"),
 		vitestConfig: path.join(FIXTURES, "vitest.config.mjs"),
-		blobsDir: path.join(BLOBS_ROOT, String(n++), ".vitest-coverage-blobs"),
-		vitestArgs: ["--coverage", "--coverage.provider=v8"],
+		blobsDir: path.join(dir, ".vitest-coverage-blobs"),
+		vitestArgs: ["--coverage", "--coverage.provider=v8", `--coverage.reportsDirectory=${path.join(dir, "coverage")}`],
 		...opts
 	});
+};
 
 afterAll(async () => {
 	await fs.rm(BLOBS_ROOT, { recursive: true, force: true });

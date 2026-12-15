@@ -64,8 +64,21 @@ const FIXTURE_CONFIG = path.join(FIXTURES, "vitest.config.mjs");
 // A blobsDir passed by the test itself still wins.
 const BLOBS_ROOT = path.join(PKG_ROOT, "tmp", "test-blobs", `run-spawn-mocked-${process.pid}`);
 let blobsDirCount = 0;
+// A coverage run also gets its own coverage folder: the merge is mocked, so the default
+// <cwd>/coverage would be the repo's real one, holding whatever another run left there, and
+// the summary step would read that. A reportsDirectory passed by the test itself still wins.
 /** @param {Parameters<typeof runnerRun>[0]} opts */
-const run = (opts) => runnerRun({ blobsDir: path.join(BLOBS_ROOT, String(blobsDirCount++), ".vitest-coverage-blobs"), ...opts });
+const run = (opts) => {
+	const dir = path.join(BLOBS_ROOT, String(blobsDirCount++));
+	const args = opts.vitestArgs;
+	const coverage = args?.some((a) => a === "--coverage" || a.startsWith("--coverage."));
+	const ownDir = coverage && !args.some((a) => a.startsWith("--coverage.reportsDirectory="));
+	return runnerRun({
+		blobsDir: path.join(dir, ".vitest-coverage-blobs"),
+		...opts,
+		...(ownDir && { vitestArgs: [...args, `--coverage.reportsDirectory=${path.join(dir, "coverage")}`] })
+	});
+};
 afterAll(async () => {
 	await fs.rm(BLOBS_ROOT, { recursive: true, force: true });
 });
