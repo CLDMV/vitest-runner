@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-09T00:18:23-08:00 (1796804303)
+ *	@Last modified time: 2026-12-18T05:12:22-08:00 (1797599542)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -40,6 +40,7 @@ import {
 	isSupportedVitestVersion,
 	reduceBlobsInBatches,
 	resolveMergeBatchSize,
+	resolveMergeSplitBytes,
 	SUPPORTED_VITEST_MAJORS
 } from "./merge-batches.mjs";
 
@@ -330,22 +331,26 @@ export function runVitestDirect(opts) {
  * using `vitest --mergeReports`.
  *
  * When `blobsDir` holds more blobs than `batchSize`, the blobs are first reduced
- * in rounds to a single blob (each batch merged into one blob in its own helper
+ * in rounds until every blob fits one batch (each batch merged in its own helper
  * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
- * holds one coverage map. At or below `batchSize` nothing changes. The
- * reduction's files live under `scratchDir` and are removed on every exit path.
- * If the installed vitest or the blobs don't have the supported layout, the run
- * falls back to merging all blobs in one process and says so. Any other batch
- * failure (a helper out of memory, say) fails the merge with the helper's error:
- * merging everything in one process would only run out of memory too.
+ * parses each source file's coverage once. Every merged blob is capped at
+ * `splitBytes`: a batch whose union doesn't fit one string is spread over
+ * several blobs, so the merge can't die on V8's max string length (#228). At or
+ * below `batchSize` nothing changes. The reduction's files live under
+ * `scratchDir` and are removed on every exit path. If the installed vitest or
+ * the blobs don't have the supported layout, the run falls back to merging all
+ * blobs in one process and says so. Any other batch failure (a helper out of
+ * memory, say) fails the merge with the helper's error: merging everything in
+ * one process would only run out of memory too.
  *
  * Each merged batch prints a progress line as it finishes, so a long merge keeps
  * writing output for stall watchdogs: to stdout, or to stderr with `quietOutput`
  * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, splitBytes?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
+ *   `splitBytes` defaults to `VITEST_MERGE_SPLIT_BYTES` or 256 MiB (`0` = never split); see core/merge-batches.mjs.
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
  * @example
@@ -357,6 +362,7 @@ export function runVitestDirect(opts) {
 export async function runMergeReports(blobsDir, opts) {
 	const { cwd, vitestBin, maxOldSpaceMb, nodeEnv = "development", quietOutput = false } = opts;
 	const batchSize = resolveMergeBatchSize(opts.batchSize);
+	const splitBytes = resolveMergeSplitBytes(opts.splitBytes);
 
 	let notes = "";
 	/** @param {string} msg */
@@ -418,6 +424,7 @@ export async function runMergeReports(blobsDir, opts) {
 			blobFiles,
 			scratchDir,
 			batchSize,
+			splitBytes,
 			vitestDir: vitestPkg.dir,
 			vitestVersion: vitestPkg.version,
 			cwd,
@@ -438,7 +445,8 @@ export async function runMergeReports(blobsDir, opts) {
 		if (!reduced.ok) {
 			log(
 				`❌ Coverage batch merge failed: ${reduced.message}\n` +
-					"   Give the merge more heap (mergeMaxOldSpaceMb / VITEST_MERGE_HEAP_MB) or use a smaller batch (mergeBatchSize / VITEST_MERGE_BATCH_SIZE)."
+					"   Give the merge more heap (mergeMaxOldSpaceMb / VITEST_MERGE_HEAP_MB), use a smaller batch\n" +
+					"   (mergeBatchSize / VITEST_MERGE_BATCH_SIZE), or write smaller merged blobs (mergeSplitBytes / VITEST_MERGE_SPLIT_BYTES)."
 			);
 			return withNotes({ exitCode: 1, output: "" });
 		}

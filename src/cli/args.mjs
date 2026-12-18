@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T12:16:03-08:00 (1795637763)
+ *	@Last modified time: 2026-12-18T05:12:21-08:00 (1797599541)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -35,6 +35,7 @@
  * @property {string|undefined} coverageIndexPaths - How `coverage-index.json` stores test paths (`--coverage-index-paths <full|table>`), or undefined.
  * @property {number|undefined} mergeHeapMb - Heap ceiling in MB for the coverage merge only (`--merge-heap-mb <mb>`), or undefined.
  * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined.
+ * @property {number|undefined} mergeSplitBytes - Serialized bytes a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
  * @property {number|undefined} fileTimeout - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
  * @property {number|undefined} fileIdleTimeout - Per-file idle limit in seconds (`--file-idle-timeout <s>`; `0` = no limit), or undefined.
  * @property {boolean} help - Whether `--help` / `-h` was passed.
@@ -66,6 +67,7 @@ const RUNNER_FLAGS = new Set([
 	"--no-merge-reports",
 	"--merge-batch-size",
 	"--merge-heap-mb",
+	"--merge-split-bytes",
 	"--no-coverage-index",
 	"--coverage-index-granularity",
 	"--coverage-index-paths",
@@ -113,6 +115,7 @@ export function parseArguments(args) {
 	let mergeReports = true;
 	let mergeBatchSize;
 	let mergeHeapMb;
+	let mergeSplitBytes;
 	let coverageIndex = true;
 	let coverageIndexGranularity;
 	let coverageIndexPaths;
@@ -174,6 +177,10 @@ export function parseArguments(args) {
 			mergeBatchSize = parseInt(args[++i], 10);
 		} else if (arg.startsWith("--merge-batch-size=")) {
 			mergeBatchSize = parseInt(arg.slice("--merge-batch-size=".length), 10);
+		} else if (arg === "--merge-split-bytes") {
+			mergeSplitBytes = parseInt(args[++i], 10);
+		} else if (arg.startsWith("--merge-split-bytes=")) {
+			mergeSplitBytes = parseInt(arg.slice("--merge-split-bytes=".length), 10);
 		} else if (arg === "--file-timeout") {
 			fileTimeout = Number(args[++i]);
 		} else if (arg.startsWith("--file-timeout=")) {
@@ -241,6 +248,7 @@ export function parseArguments(args) {
 		mergeReports,
 		mergeBatchSize,
 		mergeHeapMb,
+		mergeSplitBytes,
 		coverageIndex,
 		coverageIndexGranularity,
 		coverageIndexPaths,

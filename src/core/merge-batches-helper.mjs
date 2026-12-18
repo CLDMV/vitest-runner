@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-21T11:56:12-08:00 (1795290972)
+ *	@Last modified time: 2026-12-18T05:12:21-08:00 (1797599541)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -16,12 +16,12 @@
 /**
  * @fileoverview Helper process started by reduceBlobsInBatches() (see merge-batches.mjs).
  *
- * Merges one batch of blob files into one blob file with `flatted` and the
- * `@vitest/istanbul-lib-coverage` installed with vitest (see loadBlobLibraries), then exits. Running each
- * batch in its own process gives every reduction a fresh, bounded heap.
+ * Merges one batch of blob files into one or more blob files with `flatted` and
+ * the `@vitest/istanbul-lib-coverage` installed with vitest (see loadBlobLibraries), then exits. Running
+ * each batch in its own process gives every reduction a fresh, bounded heap.
  *
- * Argument: path to a JSON job file `{ vitestDir, expectedVersion, inputs, output }`.
- * Prints `{ ok }` or `{ message }` as JSON on its last stdout line. Exit codes:
+ * Argument: path to a JSON job file `{ vitestDir, expectedVersion, inputs, output, splitBytes }`.
+ * Prints `{ ok, outputs }` or `{ message }` as JSON on its last stdout line. Exit codes:
  * 0 = merged, 3 = a blob doesn't have the supported layout, 4 = no @vitest/istanbul-lib-coverage
  * to merge coverage with, 1 = any other error.
  */
@@ -37,10 +37,10 @@ import {
 } from "./merge-batches.mjs";
 
 try {
-	const { vitestDir, expectedVersion, inputs, output } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
+	const { vitestDir, expectedVersion, inputs, output, splitBytes } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
 	const { flatted, libCoverage } = await loadBlobLibraries(vitestDir);
-	await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage });
-	process.stdout.write(`\n${JSON.stringify({ ok: true })}\n`);
+	const { outputs } = await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, splitBytes });
+	process.stdout.write(`\n${JSON.stringify({ ok: true, outputs })}\n`);
 	process.exit(0);
 } catch (error) {
 	process.stdout.write(`\n${JSON.stringify({ message: String(error?.message ?? error) })}\n`);

@@ -56,22 +56,26 @@ export function runVitestDirect(opts: SpawnBaseOptions & {
  * using `vitest --mergeReports`.
  *
  * When `blobsDir` holds more blobs than `batchSize`, the blobs are first reduced
- * in rounds to a single blob (each batch merged into one blob in its own helper
+ * in rounds until every blob fits one batch (each batch merged in its own helper
  * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
- * holds one coverage map. At or below `batchSize` nothing changes. The
- * reduction's files live under `scratchDir` and are removed on every exit path.
- * If the installed vitest or the blobs don't have the supported layout, the run
- * falls back to merging all blobs in one process and says so. Any other batch
- * failure (a helper out of memory, say) fails the merge with the helper's error:
- * merging everything in one process would only run out of memory too.
+ * parses each source file's coverage once. Every merged blob is capped at
+ * `splitBytes`: a batch whose union doesn't fit one string is spread over
+ * several blobs, so the merge can't die on V8's max string length (#228). At or
+ * below `batchSize` nothing changes. The reduction's files live under
+ * `scratchDir` and are removed on every exit path. If the installed vitest or
+ * the blobs don't have the supported layout, the run falls back to merging all
+ * blobs in one process and says so. Any other batch failure (a helper out of
+ * memory, say) fails the merge with the helper's error: merging everything in
+ * one process would only run out of memory too.
  *
  * Each merged batch prints a progress line as it finishes, so a long merge keeps
  * writing output for stall watchdogs: to stdout, or to stderr with `quietOutput`
  * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, splitBytes?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
+ *   `splitBytes` defaults to `VITEST_MERGE_SPLIT_BYTES` or 256 MiB (`0` = never split); see core/merge-batches.mjs.
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
  * @example
@@ -85,6 +89,7 @@ export function runMergeReports(blobsDir: string, opts: SpawnBaseOptions & {
     extraArgs?: string[];
     quietOutput?: boolean;
     batchSize?: number;
+    splitBytes?: number;
     scratchDir?: string;
     extraEnv?: Record<string, string>;
 }): Promise<{

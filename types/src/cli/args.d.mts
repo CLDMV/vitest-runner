@@ -74,6 +74,10 @@ export type ParsedArgs = {
      */
     mergeBatchSize: number | undefined;
     /**
+     * - Serialized bytes a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
+     */
+    mergeSplitBytes: number | undefined;
+    /**
      * - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
      */
     fileTimeout: number | undefined;
