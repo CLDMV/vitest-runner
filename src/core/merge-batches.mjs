@@ -371,7 +371,7 @@ export class EnvironmentModulesAccumulator {
  * @param {EnvironmentModulesAccumulator} opts.environmentModules - The unioned module graphs.
  * @param {{ stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {number} opts.splitBytes - Serialized bytes a blob may weigh; `0` never splits.
- * @param {number} opts.inputBytes - Serialized bytes of the batch's inputs.
+ * @param {number} opts.inputBytes - Serialized length (characters) of the batch's inputs.
  * @returns {Promise<string[]>} The blob files written; one unless the content was spread.
  */
 async function writeReducedBlobs({
@@ -490,13 +490,16 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 	const environmentModules = new EnvironmentModulesAccumulator();
 	let coverageMap = null;
 	let executionTime = 0;
-	// Serialized bytes of the inputs, summed: an upper bound for the merged
-	// content. Only the running total is kept, never the blobs themselves.
+	// Serialized length (characters) of the inputs, summed: an upper bound for
+	// the merged content. Taken from the content itself — the same string the
+	// blob is parsed from — never from a separate stat of the file. Only the
+	// running total is kept, never the blobs themselves.
 	let inputBytes = 0;
 
 	for (const input of inputs) {
-		inputBytes += (await fs.stat(input)).size;
-		const blob = flatted.parse(await fs.readFile(input, "utf-8"));
+		const content = await fs.readFile(input, "utf-8");
+		inputBytes += content.length;
+		const blob = flatted.parse(content);
 		assertBlobShape(blob, expectedVersion, input);
 		const [, blobFiles, blobErrors, coverage, blobExecutionTime, blobEnvironmentModules] = blob;
 
