@@ -177,7 +177,7 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 		const seen = new Map();
 		const seenFiles = [];
 		const seenErrors = [];
-		const seenModules = new Set();
+		const seenModules = [];
 		for (const file of outputs) {
 			const blob = flatted.parse(await fs.readFile(file, "utf-8"));
 			assertBlobShape(blob, vitestPkg.version, file);
@@ -189,7 +189,7 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 			seenFiles.push(...blob[1]);
 			seenErrors.push(...blob[2]);
 			for (const project of Object.values(/** @type {Record<string, any>} */ (blob[5]))) {
-				for (const graph of Object.values(project.environments)) for (const id of graph.idTable) seenModules.add(id);
+				for (const graph of Object.values(project.environments)) for (const id of graph.idTable) seenModules.push(id);
 			}
 		}
 		expect(seen.size).toBe(BLOBS);
@@ -202,7 +202,7 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 		}
 		expect(seenFiles.map((f) => f.filepath).sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `/test/t${b}.test.vitest.mjs`).sort());
 		expect(seenErrors.map((e) => e.message).sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `error ${b}`).sort());
-		expect(seenModules.size).toBe(BLOBS);
+		expect(seenModules.sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `/mod/${b}`).sort());
 	}, 900_000);
 });
 
