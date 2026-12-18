@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-18T05:12:21-08:00 (1797599541)
+ *	@Last modified time: 2026-12-18T06:00:31-08:00 (1797602431)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -36,15 +36,32 @@ import {
 	UNSUPPORTED_EXIT_CODE
 } from "./merge-batches.mjs";
 
+/**
+ * Print the result as the last stdout line, wait for the pipe to take it, then
+ * exit. `process.exit` right after a bare write can truncate the line — the
+ * caller would then see no `outputs` and drop every spread blob but the first.
+ * @param {Record<string, unknown>} payload
+ * @param {number} code
+ * @returns {Promise<never>}
+ */
+const emit = (payload, code) =>
+	/** @type {Promise<never>} */ (
+		new Promise((resolve) => {
+			process.stdout.write(`\n${JSON.stringify(payload)}\n`, () => {
+				resolve(/** @type {never} */ (undefined));
+				process.exit(code);
+			});
+		})
+	);
+
 try {
 	const { vitestDir, expectedVersion, inputs, output, splitBytes } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
 	const { flatted, libCoverage } = await loadBlobLibraries(vitestDir);
 	const { outputs } = await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, splitBytes });
-	process.stdout.write(`\n${JSON.stringify({ ok: true, outputs })}\n`);
-	process.exit(0);
+	await emit({ ok: true, outputs }, 0);
 } catch (error) {
-	process.stdout.write(`\n${JSON.stringify({ message: String(error?.message ?? error) })}\n`);
-	process.exit(
+	await emit(
+		{ message: String(error?.message ?? error) },
 		error instanceof UnsupportedBlobError
 			? UNSUPPORTED_EXIT_CODE
 			: error instanceof MissingLibCoverageError

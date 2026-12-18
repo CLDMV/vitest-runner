@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-18T05:12:23-08:00 (1797599543)
+ *	@Last modified time: 2026-12-18T06:00:32-08:00 (1797602432)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -36,7 +36,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { resolveBin, run, runMergeReports } from "@cldmv/vitest-runner";
+import { resolveBin, run, runMergeReports, stripAnsi } from "@cldmv/vitest-runner";
 import { assertBlobShape, findVitestPackage, reduceBlobsInBatches, resolveMergeSplitBytes } from "../../src/core/merge-batches.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -80,7 +80,9 @@ const expectedHits = (statements) => {
 
 /**
  * Write `count` synthetic blobs, each covering one source file no other blob
- * touches, so the union is the plain sum of the blobs.
+ * touches (so the coverage union is the plain sum of the blobs) and carrying
+ * its own test-file record, run error and module graph (so the split's spread
+ * of those riders can be checked too).
  * @param {string} dir
  * @param {number} count
  * @param {number} statements
@@ -89,7 +91,17 @@ async function makeSyntheticBlobs(dir, count, statements) {
 	await fs.mkdir(dir, { recursive: true });
 	for (let b = 0; b < count; b++) {
 		const source = `/synth/f${b}.mjs`;
-		const content = flatted.stringify([vitestPkg.version, [], [], { [source]: syntheticFileCoverage(source, statements) }, 1, {}]);
+		const files = [{ filepath: `/test/t${b}.test.vitest.mjs` }];
+		const errors = [{ message: `error ${b}` }];
+		const envModules = { p: { environments: { ssr: { idTable: [`/mod/${b}`], modules: [[0, 0, 0, []]] } }, external: [] } };
+		const content = flatted.stringify([
+			vitestPkg.version,
+			files,
+			errors,
+			{ [source]: syntheticFileCoverage(source, statements) },
+			1,
+			envModules
+		]);
 		blobBytes = content.length;
 		await fs.writeFile(path.join(dir, `blob-${String(b).padStart(3, "0")}.blob`), content);
 	}
@@ -99,13 +111,14 @@ async function makeSyntheticBlobs(dir, count, statements) {
 /**
  * Run the fixture files with the blob reporter and leave the blobs in a directory.
  * @param {string} name
+ * @param {string} [testDir] - Fixture subdirectory to run (default `cases`).
  * @returns {Promise<string>} blobs directory
  */
-async function makeFixtureBlobs(name) {
+async function makeFixtureBlobs(name, testDir = path.join(FIXTURE, "cases")) {
 	const blobsDir = path.join(WORK, name, "blobs");
 	await run({
 		cwd: FIXTURE,
-		testDir: path.join(FIXTURE, "cases"),
+		testDir,
 		vitestConfig: CONFIG,
 		vitestArgs: ["--coverage"],
 		mergeReports: false,
@@ -159,8 +172,12 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 		}
 
 		// The union over the outputs is the union over the inputs: every source
-		// file appears exactly once, with its own statements and hit counts.
+		// file appears exactly once, with its own statements and hit counts —
+		// and the test files, errors and module graphs are all there too.
 		const seen = new Map();
+		const seenFiles = [];
+		const seenErrors = [];
+		const seenModules = new Set();
 		for (const file of outputs) {
 			const blob = flatted.parse(await fs.readFile(file, "utf-8"));
 			assertBlobShape(blob, vitestPkg.version, file);
@@ -168,6 +185,11 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 			for (const [source, fc] of Object.entries(coverage ?? {})) {
 				expect(seen.has(source)).toBe(false);
 				seen.set(source, fc);
+			}
+			seenFiles.push(...blob[1]);
+			seenErrors.push(...blob[2]);
+			for (const project of Object.values(/** @type {Record<string, any>} */ (blob[5]))) {
+				for (const graph of Object.values(project.environments)) for (const id of graph.idTable) seenModules.add(id);
 			}
 		}
 		expect(seen.size).toBe(BLOBS);
@@ -178,38 +200,54 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 			expect(Object.values(fc.s).reduce((/** @type {number} */ a, /** @type {number} */ v) => a + v, 0)).toBe(expectedHits(STATEMENTS));
 			expect(fc.statementMap).toHaveLength(STATEMENTS);
 		}
+		expect(seenFiles.map((f) => f.filepath).sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `/test/t${b}.test.vitest.mjs`).sort());
+		expect(seenErrors.map((e) => e.message).sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `error ${b}`).sort());
+		expect(seenModules.size).toBe(BLOBS);
 	}, 900_000);
 });
 
 describe("runMergeReports — partitioned blobs merge to the same report", () => {
-	it("a tiny split cap still produces the single merge's coverage", async () => {
-		const blobsDir = await makeFixtureBlobs("fixture");
-		const single = await runMergeReports(blobsDir, {
-			cwd: FIXTURE,
-			vitestBin,
-			vitestConfig: CONFIG,
-			quietOutput: true,
-			batchSize: 0,
-			extraCoverageArgs: [`--coverage.reportsDirectory=${path.join(WORK, "fixture", "coverage-single")}`]
-		});
-		const split = await runMergeReports(blobsDir, {
-			cwd: FIXTURE,
-			vitestBin,
-			vitestConfig: CONFIG,
-			quietOutput: true,
+	it("a tiny split cap still produces the single merge's report, failing tests included", async () => {
+		// Green blobs plus the failing file's blob, without re-running the green
+		// files — same shape as the failing-merge case.
+		const greenBlobs = await makeFixtureBlobs("fixture");
+		const redBlobs = await makeFixtureBlobs("fixture-red", path.join(FIXTURE, "red"));
+		const blobsDir = path.join(WORK, "fixture", "mixed-blobs");
+		await fs.mkdir(blobsDir, { recursive: true });
+		for (const name of await fs.readdir(greenBlobs)) await fs.copyFile(path.join(greenBlobs, name), path.join(blobsDir, name));
+		for (const name of await fs.readdir(redBlobs)) await fs.copyFile(path.join(redBlobs, name), path.join(blobsDir, `red-${name}`));
+
+		const merge = async (coverageName, extra) =>
+			runMergeReports(blobsDir, {
+				cwd: FIXTURE,
+				vitestBin,
+				vitestConfig: CONFIG,
+				quietOutput: true,
+				extraCoverageArgs: [`--coverage.reportsDirectory=${path.join(WORK, "fixture", coverageName)}`],
+				...extra
+			});
+		const single = await merge("coverage-single", { batchSize: 0 });
+		const split = await merge("coverage-split", {
 			batchSize: 2,
 			// Far below the union of the fixture blobs: the reduction ends in
 			// several blobs, and the final merge runs over all of them.
-			splitBytes: 8192,
-			extraCoverageArgs: [`--coverage.reportsDirectory=${path.join(WORK, "fixture", "coverage-split")}`]
+			splitBytes: 8192
 		});
 
-		expect(single.exitCode).toBe(0);
-		expect(split.exitCode).toBe(0);
+		expect(single.exitCode).toBe(1);
+		expect(split.exitCode).toBe(1);
 		// The reduction ends in several blobs (the union is past the tiny cap),
 		// and the final merge runs over all of them.
 		expect(split.output).toContain("Reduced");
 		expect(split.output).not.toMatch(/to 1 in \d+ round/);
+		// The test files and failures survive the split: the summary counts
+		// match the single merge's.
+		const countLines = (output) =>
+			stripAnsi(output)
+				.split("\n")
+				.map((l) => l.trim())
+				.filter((l) => /^(Test Files|Tests)\s/.test(l));
+		expect(countLines(split.output)).toEqual(countLines(single.output));
 		const readJson = async (dir, file) => JSON.parse(await fs.readFile(path.join(dir, file), "utf-8"));
 		expect(await readJson(path.join(WORK, "fixture", "coverage-split"), "coverage-final.json")).toEqual(
 			await readJson(path.join(WORK, "fixture", "coverage-single"), "coverage-final.json")

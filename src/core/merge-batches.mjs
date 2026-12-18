@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-18T05:12:22-08:00 (1797599542)
+ *	@Last modified time: 2026-12-18T06:00:31-08:00 (1797602431)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -32,9 +32,12 @@
  * A merged blob is one `flatted` string, and V8 refuses strings longer than
  * ~512M characters whatever the heap (#228): a suite whose union of coverage
  * doesn't fit in one string cannot end in one blob at all. Every blob the
- * reduction writes is therefore capped at `splitBytes` — a batch whose union
+ * reduction writes is therefore kept under `splitBytes` — a batch whose union
  * doesn't fit is spread over several blobs, partitioned by source file (istanbul
  * merging is per source file, so the union over the outputs is the same map).
+ * The only blob that can weigh more than the cap is one carrying a single part
+ * heavier than the cap itself — a source file's coverage can't be split below
+ * the file, and the same goes for one huge test-file record or module graph.
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
@@ -359,7 +362,7 @@ export class EnvironmentModulesAccumulator {
 }
 
 /**
- * Serialize the merged content of a batch into one blob file.
+ * Serialize the merged content of a batch into one or more blob files.
  *
  * @param {Object} opts
  * @param {string} opts.output - Path of the merged blob to write.
@@ -403,8 +406,9 @@ async function writeReducedBlobs({
 		return [output];
 	}
 
-	// Measure what every part serializes to. The coverage is measured per
-	// source file so it can be packed per blob; the rest rides along in chunks.
+	// Measure what every part serializes to: the coverage per source file (so
+	// it can be packed per blob), the test files and errors per entry, and the
+	// module graphs whole.
 	const envModules = environmentModules.toJSON();
 	const covSizes = new Map();
 	let coverageBytes = 0;
@@ -415,28 +419,52 @@ async function writeReducedBlobs({
 			coverageBytes += size;
 		}
 	}
-	const filesBytes = flatted.stringify(files).length;
-	const errorsBytes = flatted.stringify(errors).length;
+	const fileSizes = files.map((file) => flatted.stringify(file).length);
+	const filesBytes = fileSizes.reduce((a, b) => a + b, 0);
+	const errorSizes = errors.map((error) => flatted.stringify(error).length);
+	const errorsBytes = errorSizes.reduce((a, b) => a + b, 0);
 	const envModulesBytes = flatted.stringify(envModules).length;
 
 	// How many blobs the content needs; the coverage packing below may need more.
 	let count = Math.max(1, Math.ceil((coverageBytes + filesBytes + errorsBytes + envModulesBytes) / packTarget));
 
-	// Pack the source files into blobs of at most the pack target, biggest
-	// first. A single file heavier than the target still gets a blob of its
-	// own: coverage can't be split below a source file.
+	// Room each blob leaves for what rides along with its coverage: an equal
+	// share of the test files and errors, and output 0 carries the module
+	// graphs whole.
+	const riderShare = Math.ceil((filesBytes + errorsBytes) / count);
+	const budget = (i) => packTarget - riderShare - (i === 0 ? envModulesBytes : 0);
+
+	// Pack the source files into blobs of at most the budget, biggest first. A
+	// single file heavier than the budget still gets a blob of its own:
+	// coverage can't be split below a source file.
 	const bins = [];
 	for (const file of [...covSizes.keys()].sort((a, b) => covSizes.get(b) - covSizes.get(a))) {
-		const last = bins[bins.length - 1];
-		if (!last || last.bytes + covSizes.get(file) > packTarget) bins.push({ files: [], bytes: 0 });
-		const bin = bins[bins.length - 1];
+		let bin = bins[bins.length - 1];
+		if (!bin || bin.bytes + covSizes.get(file) > budget(bins.length - 1)) {
+			bin = { files: [], bytes: 0 };
+			bins.push(bin);
+		}
 		bin.files.push(file);
 		bin.bytes += covSizes.get(file);
 	}
 	count = Math.max(count, bins.length);
 
-	const filesChunks = chunk(files, Math.max(1, Math.ceil(files.length / count)));
-	const errorsChunks = chunk(errors, Math.max(1, Math.ceil(errors.length / count)));
+	// Hand every test file and error to the blob with the most room left, so
+	// no blob's riders push it over the budget.
+	const spare = bins.map((bin, i) => budget(i) - bin.bytes);
+	for (let i = bins.length; i < count; i++) spare.push(budget(i));
+	const outFiles = Array.from({ length: count }, () => []);
+	const outErrors = Array.from({ length: count }, () => []);
+	const assign = (/** @type {unknown[]} */ entries, /** @type {number[]} */ sizes, /** @type {unknown[][]} */ targets) => {
+		for (const [index, entry] of entries.entries()) {
+			let best = 0;
+			for (let i = 1; i < spare.length; i++) if (spare[i] > spare[best]) best = i;
+			targets[best].push(entry);
+			spare[best] -= sizes[index];
+		}
+	};
+	assign(files, fileSizes, outFiles);
+	assign(errors, errorSizes, outErrors);
 
 	const outputs = [];
 	for (let i = 0; i < count; i++) {
@@ -446,8 +474,8 @@ async function writeReducedBlobs({
 		const blobPath = count === 1 || i === 0 ? output : path.join(path.dirname(output), `${path.basename(output, ".blob")}-${i + 1}.blob`);
 		const content = flatted.stringify([
 			expectedVersion,
-			filesChunks[i] ?? [],
-			errorsChunks[i] ?? [],
+			outFiles[i],
+			outErrors[i],
 			coverage,
 			i === 0 ? executionTime : 0,
 			i === 0 ? envModules : {}
