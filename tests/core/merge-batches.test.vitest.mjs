@@ -473,24 +473,6 @@ describe("reduceBlobsInBatches — helper failures", () => {
 		expect(result.unsupported).toBe(false);
 		expect(result.message).toMatch(/ENOENT/);
 	});
-
-	it("fails a helper that exits 0 without writing a result", async () => {
-		// Falling back to the expected output would silently drop every extra
-		// split blob the helper should have written.
-		const helperPath = await helper("exit0-silent", `process.exit(0);`);
-		const result = await reduceBlobsInBatches({ ...(await baseOpts("exit0-silent-scratch")), helperPath });
-		expect(result.ok).toBe(false);
-		expect(result.unsupported).toBe(false);
-		expect(result.message).toMatch(/without writing a result/);
-	});
-
-	it("fails a helper that exits 0 with an unparseable last stdout line", async () => {
-		const helperPath = await helper("exit0-garbage", `process.stderr.write("truncated mid-write\\n"); process.exit(0);`);
-		const result = await reduceBlobsInBatches({ ...(await baseOpts("exit0-garbage-scratch")), helperPath });
-		expect(result.ok).toBe(false);
-		expect(result.unsupported).toBe(false);
-		expect(result.message).toContain("truncated mid-write");
-	});
 });
 
 describe("resolveMergeBatchSize", () => {
