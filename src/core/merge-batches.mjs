@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-21T11:56:12-08:00 (1795290972)
+ *	@Last modified time: 2026-12-18T06:00:31-08:00 (1797602431)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -23,10 +23,21 @@
  *
  * When the blob count is above the batch size, the blobs are reduced in rounds
  * first: each round merges up to `batchSize` blobs into one blob, each reduction
- * in its own helper process (merge-batches-helper.mjs), until one blob is left.
- * The final `vitest --mergeReports` then runs over that one blob, so reporters,
- * thresholds and the exit code behave as before, and the final merge holds a
- * single coverage map however many test files there were.
+ * in its own helper process (merge-batches-helper.mjs), until the count fits in
+ * one batch. The final round then merges what's left into as few blobs as its
+ * union allows and the final `vitest --mergeReports` runs over that set, so
+ * reporters, thresholds and the exit code behave as before, and the final merge
+ * holds each source file's coverage once however many test files there were.
+ *
+ * A merged blob is one `flatted` string, and V8 refuses strings longer than
+ * ~512M characters whatever the heap (#228): a suite whose union of coverage
+ * doesn't fit in one string cannot end in one blob at all. Every blob the
+ * reduction writes is therefore kept under `splitBytes` — a batch whose union
+ * doesn't fit is spread over several blobs, partitioned by source file (istanbul
+ * merging is per source file, so the union over the outputs is the same map).
+ * The only blob that can weigh more than the cap is one carrying a single part
+ * heavier than the cap itself — a source file's coverage can't be split below
+ * the file, and the same goes for one huge test-file record or module graph.
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
@@ -51,6 +62,39 @@ export const DEFAULT_MERGE_BATCH_SIZE = 50;
 
 /** Env var that overrides the default batch size (an explicit option wins). */
 export const MERGE_BATCH_SIZE_ENV = "VITEST_MERGE_BATCH_SIZE";
+
+/**
+ * Serialized bytes a merged blob may weigh. A blob is one `flatted` string and
+ * V8 refuses strings longer than ~512M characters (#228), so a union that
+ * doesn't fit under this cap is spread over several blobs instead of written
+ * as one.
+ */
+export const DEFAULT_MERGE_SPLIT_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Floor for {@link resolveMergeSplitBytes}, so a typo can't shatter every merge
+ * into thousands of hairline blobs.
+ */
+export const MIN_MERGE_SPLIT_BYTES = 4096;
+
+/**
+ * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
+ * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
+ * cap near or past that limit would bring the failure back: every value above
+ * this is lowered to it.
+ */
+export const MAX_MERGE_SPLIT_BYTES = 400 * 1024 * 1024;
+
+/** Env var that overrides the default split cap (an explicit option wins). */
+export const MERGE_SPLIT_BYTES_ENV = "VITEST_MERGE_SPLIT_BYTES";
+
+/**
+ * Fraction of the split cap a blob's content is packed into. The rest absorbs
+ * the small difference between a part measured on its own and serialized
+ * together with the others in one blob.
+ * @type {number}
+ */
+const PACK_TARGET_RATIO = 0.75;
 
 /** Vitest majors whose blob layout the reducer was verified against. */
 export const SUPPORTED_VITEST_MAJORS = Object.freeze([5]);
@@ -83,6 +127,34 @@ export function resolveMergeBatchSize(value, env = process.env) {
 		return Math.max(2, n);
 	}
 	return DEFAULT_MERGE_BATCH_SIZE;
+}
+
+/**
+ * Resolve the split cap from the option, then the env var, then the default.
+ *
+ * `0` turns splitting off: every merged blob is written as one, however big,
+ * which is what the runner did before #228. Other values are raised to
+ * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
+ * cap can't bring back V8's max string length (#228). Non-integer and
+ * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
+ * to 1.
+ *
+ * @param {number|string|undefined} value - Explicit option value.
+ * @param {NodeJS.ProcessEnv} [env=process.env]
+ * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
+ * @example
+ * resolveMergeSplitBytes(undefined); // 256 MiB, or VITEST_MERGE_SPLIT_BYTES when set
+ * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
+ */
+export function resolveMergeSplitBytes(value, env = process.env) {
+	for (const candidate of [value, env[MERGE_SPLIT_BYTES_ENV]]) {
+		if (candidate === undefined || candidate === null || candidate === "") continue;
+		const n = Number(candidate);
+		if (!Number.isInteger(n) || n < 0) continue;
+		if (n === 0) return 0;
+		return Math.min(MAX_MERGE_SPLIT_BYTES, Math.max(MIN_MERGE_SPLIT_BYTES, n));
+	}
+	return DEFAULT_MERGE_SPLIT_BYTES;
 }
 
 /**
@@ -300,6 +372,128 @@ export class EnvironmentModulesAccumulator {
 }
 
 /**
+ * Serialize the merged content of a batch into one or more blob files.
+ *
+ * @param {Object} opts
+ * @param {string} opts.output - Path of the merged blob to write.
+ * @param {string} opts.expectedVersion - Installed vitest version.
+ * @param {unknown[]} opts.files - Test-file metadata, concatenated.
+ * @param {unknown[]} opts.errors - Run errors, concatenated.
+ * @param {{ files: Function, fileCoverageFor: Function } | null} opts.coverageMap - The merged coverage map, or `null` when no input had coverage.
+ * @param {number} opts.executionTime - Summed execution time.
+ * @param {EnvironmentModulesAccumulator} opts.environmentModules - The unioned module graphs.
+ * @param {{ stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
+ * @param {number} opts.splitBytes - Serialized bytes a blob may weigh; `0` never splits.
+ * @param {number} opts.inputBytes - Serialized length (characters) of the batch's inputs.
+ * @returns {Promise<string[]>} The blob files written; one unless the content was spread.
+ */
+async function writeReducedBlobs({
+	output,
+	expectedVersion,
+	files,
+	errors,
+	coverageMap,
+	executionTime,
+	environmentModules,
+	flatted,
+	splitBytes,
+	inputBytes
+}) {
+	const packTarget = splitBytes * PACK_TARGET_RATIO;
+
+	// The merged content is never much bigger than its inputs, so below the
+	// pack target one blob is safe and the measuring pass isn't worth it.
+	if (!splitBytes || inputBytes <= packTarget) {
+		const content = flatted.stringify([
+			expectedVersion,
+			files,
+			errors,
+			coverageMap ?? undefined,
+			executionTime,
+			environmentModules.toJSON()
+		]);
+		await fs.writeFile(output, content, "utf-8");
+		return [output];
+	}
+
+	// Measure what every part serializes to: the coverage per source file (so
+	// it can be packed per blob), the test files and errors per entry, and the
+	// module graphs whole.
+	const envModules = environmentModules.toJSON();
+	const covSizes = new Map();
+	if (coverageMap) {
+		for (const file of coverageMap.files()) {
+			covSizes.set(file, flatted.stringify(coverageMap.fileCoverageFor(file).toJSON()).length);
+		}
+	}
+	const fileSizes = files.map((file) => flatted.stringify(file).length);
+	const errorSizes = errors.map((error) => flatted.stringify(error).length);
+	const envModulesBytes = flatted.stringify(envModules).length;
+
+	// Pack every part into a blob of at most the pack target, biggest first,
+	// each part into the fullest blob it still fits. A part heavier than the
+	// pack target gets a blob of its own, and nothing else is packed onto it —
+	// so a blob only weighs more than the cap when one part alone does. The
+	// module graph is one part: its ids reference one shared id table, so it
+	// can't be split below the graph.
+	/** @type {{ coverage: string[], files: unknown[], errors: unknown[], bytes: number }[]} */
+	const bins = [];
+	/** @param {number} size @param {(bin: (typeof bins)[number]) => void} drop */
+	const place = (size, drop) => {
+		let best = null;
+		for (const bin of bins) {
+			if (bin.bytes + size > packTarget) continue;
+			if (!best || bin.bytes > best.bytes) best = bin;
+		}
+		if (!best) {
+			best = { coverage: [], files: [], errors: [], bytes: 0 };
+			bins.push(best);
+		}
+		drop(best);
+		best.bytes += size;
+	};
+	/** @typedef {{ size: number, coverageFile?: string, testFile?: unknown, error?: unknown, graphs?: boolean }} MergePart */
+	/** @type {MergePart[]} */
+	const parts = [
+		...[...covSizes.keys()].map((file) => ({ size: /** @type {number} */ (covSizes.get(file)), coverageFile: file })),
+		...files.map((file, i) => ({ size: fileSizes[i], testFile: file })),
+		...errors.map((error, i) => ({ size: errorSizes[i], error })),
+		{ size: envModulesBytes, graphs: true }
+	].sort((a, b) => b.size - a.size);
+	let graphBin = null;
+	for (const part of parts) {
+		place(part.size, (bin) => {
+			if (part.coverageFile) bin.coverage.push(part.coverageFile);
+			else if (part.testFile) bin.files.push(part.testFile);
+			else if (part.error) bin.errors.push(part.error);
+			else graphBin = bin;
+		});
+	}
+
+	const outputs = [];
+	const count = Math.max(1, bins.length);
+	for (let i = 0; i < count; i++) {
+		const bin = bins[i] ?? { coverage: [], files: [], errors: [], bytes: 0 };
+		const coverage =
+			coverageMap && bin.coverage.length > 0
+				? Object.fromEntries(bin.coverage.map((file) => [file, coverageMap.fileCoverageFor(file).toJSON()]))
+				: undefined;
+		const blobPath = count === 1 || i === 0 ? output : path.join(path.dirname(output), `${path.basename(output, ".blob")}-${i + 1}.blob`);
+		const content = flatted.stringify([
+			expectedVersion,
+			bin.files,
+			bin.errors,
+			coverage,
+			i === 0 ? executionTime : 0,
+			bin === graphBin ? envModules : {}
+		]);
+		await fs.writeFile(blobPath, content, "utf-8");
+		outputs.push(blobPath);
+	}
+	return outputs;
+}
+
+/**
  * Merge several blob files into one blob file, reading them one at a time so
  * only one input blob is parsed in memory at once.
  *
@@ -307,25 +501,41 @@ export class EnvironmentModulesAccumulator {
  * istanbul's `CoverageMap.merge`, execution times are summed (vitest sums them
  * for its duration line too) and module graphs are unioned by module id.
  *
+ * The merged content is written as one blob while it fits: a blob is one
+ * `flatted` string and V8 refuses strings longer than ~512M characters whatever
+ * the heap (#228), so a union too big for one string is spread over several
+ * blobs instead — coverage partitioned by source file (istanbul merging is per
+ * source file, so the union over the outputs is the same map), and the test
+ * files, errors and the module graph (whole, on one blob) placed on the blobs
+ * with room for them; execution time stays on the first blob.
+ *
  * @param {Object} opts
  * @param {string[]} opts.inputs - Blob files to merge.
- * @param {string} opts.output - Path of the merged blob to write.
+ * @param {string} opts.output - Path of the merged blob to write; when the content is spread, the first blob keeps this name and the rest are numbered from it.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
- * @returns {Promise<void>}
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
+ * @returns {Promise<{ outputs: string[] }>} The blob files written.
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
  */
-export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage }) {
+export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, splitBytes = DEFAULT_MERGE_SPLIT_BYTES }) {
 	const files = [];
 	const errors = [];
 	const environmentModules = new EnvironmentModulesAccumulator();
 	let coverageMap = null;
 	let executionTime = 0;
+	// Serialized length (characters) of the inputs, summed: an upper bound for
+	// the merged content. Taken from the content itself — the same string the
+	// blob is parsed from — never from a separate stat of the file. Only the
+	// running total is kept, never the blobs themselves.
+	let inputBytes = 0;
 
 	for (const input of inputs) {
-		const blob = flatted.parse(await fs.readFile(input, "utf-8"));
+		const content = await fs.readFile(input, "utf-8");
+		inputBytes += content.length;
+		const blob = flatted.parse(content);
 		assertBlobShape(blob, expectedVersion, input);
 		const [, blobFiles, blobErrors, coverage, blobExecutionTime, blobEnvironmentModules] = blob;
 
@@ -346,8 +556,19 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 		}
 	}
 
-	const content = flatted.stringify([expectedVersion, files, errors, coverageMap ?? undefined, executionTime, environmentModules.toJSON()]);
-	await fs.writeFile(output, content, "utf-8");
+	const outputs = await writeReducedBlobs({
+		output,
+		expectedVersion,
+		files,
+		errors,
+		coverageMap,
+		executionTime,
+		environmentModules,
+		flatted,
+		splitBytes,
+		inputBytes
+	});
+	return { outputs };
 }
 
 /**
@@ -372,7 +593,7 @@ export function chunk(items, size) {
  * @param {number|undefined} opts.maxOldSpaceMb - Heap ceiling for the helper.
  * @param {string} opts.nodeEnv
  * @param {string} [opts.helperPath] - Override the helper script (tests).
- * @returns {Promise<{ code: number, message: string }>}
+ * @returns {Promise<{ code: number, message: string, outputs?: string[] }>} `outputs` is the blob files the helper wrote (several when it spread the batch).
  */
 function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
 	const helper = helperPath ?? fileURLToPath(new URL("./merge-batches-helper.mjs", import.meta.url));
@@ -387,25 +608,43 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
 			// split() always returns at least one element, so pop() is never undefined.
 			const last = /** @type {string} */ (stdout.trim().split("\n").pop());
 			let message;
+			let outputs;
+			let result = false;
 			try {
-				message = JSON.parse(last).message ?? "";
+				const parsed = JSON.parse(last);
+				message = parsed.message ?? "";
+				if (Array.isArray(parsed.outputs) && parsed.outputs.length > 0) {
+					outputs = parsed.outputs;
+					result = true;
+				}
 			} catch {
 				message = stderr.trim().split("\n").slice(-5).join("\n");
 			}
-			resolve({ code: code ?? 1, message });
+			// Exit 0 without a result means the helper produced nothing this
+			// runner can trust: falling back to the expected output would
+			// silently drop every extra split blob it should have written.
+			if ((code ?? 1) === 0 && !result) {
+				resolve({ code: 1, message: message || "merge helper exited with code 0 without writing a result" });
+				return;
+			}
+			resolve({ code: code ?? 1, message, outputs });
 		});
 		child.on("error", (err) => resolve({ code: 1, message: err.message }));
 	});
 }
 
 /**
- * Reduce the blobs in rounds to one blob, when there are more than `batchSize`.
+ * Reduce the blobs in rounds until every remaining blob fits one batch, when
+ * there are more than `batchSize`.
  *
  * At or below `batchSize` nothing is merged and the blobs' own folder is
- * returned. Above it, rounds repeat until a single blob is left: stopping at
- * `batchSize` would leave the final `vitest --mergeReports` parsing up to
+ * returned. Above it, rounds merge up to `batchSize` blobs into one blob each:
+ * stopping there would leave the final `vitest --mergeReports` parsing up to
  * `batchSize` whole-include-set coverage maps at once, which is what runs a
- * large suite out of memory.
+ * large suite out of memory. The last round takes every blob that's left and
+ * its helper spreads the union over as many blobs as the `splitBytes` cap
+ * requires (#228), so the loop always ends: in one blob when the union fits
+ * one string, in a set of bounded blobs when it doesn't.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is
@@ -415,6 +654,7 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * @param {string[]} opts.blobFiles - Absolute paths of the input blobs.
  * @param {string} opts.scratchDir - Empty directory this function may write into.
  * @param {number} opts.batchSize - Blobs per reduction (≥ 2).
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
  * @param {string} opts.vitestDir - Installed vitest package directory.
  * @param {string} opts.vitestVersion - Installed vitest version.
  * @param {string} opts.cwd
@@ -433,6 +673,7 @@ export async function reduceBlobsInBatches(opts) {
 		blobFiles,
 		scratchDir,
 		batchSize,
+		splitBytes = DEFAULT_MERGE_SPLIT_BYTES,
 		vitestDir,
 		vitestVersion,
 		cwd,
@@ -453,10 +694,13 @@ export async function reduceBlobsInBatches(opts) {
 	let round = 0;
 
 	while (current.length > 1) {
+		// The last round merges everything that's left in one helper, which
+		// spreads the union over as many blobs as the cap requires.
+		const finalRound = current.length <= batchSize;
 		round++;
 		const roundDir = path.join(scratchDir, `round-${round}`);
 		await fs.mkdir(roundDir, { recursive: true });
-		const groups = chunk(current, batchSize);
+		const groups = finalRound ? [current] : chunk(current, batchSize);
 		log(`🧩 Merge round ${round}: ${current.length} blobs → ${groups.length} (batches of up to ${batchSize})`);
 
 		const outputs = [];
@@ -465,10 +709,11 @@ export async function reduceBlobsInBatches(opts) {
 			const output = path.join(roundDir, `merged-${index}.blob`);
 			if (group.length === 1) {
 				await fs.copyFile(group[0], output);
+				outputs.push(output);
 			} else {
 				const jobFile = path.join(jobsDir, `round-${round}-${index}.json`);
-				await fs.writeFile(jobFile, JSON.stringify({ vitestDir, expectedVersion: vitestVersion, inputs: group, output }));
-				const { code, message } = await runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath });
+				await fs.writeFile(jobFile, JSON.stringify({ vitestDir, expectedVersion: vitestVersion, inputs: group, output, splitBytes }));
+				const { code, message, outputs: batchOutputs } = await runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath });
 				if (code !== 0) {
 					return {
 						ok: false,
@@ -477,14 +722,24 @@ export async function reduceBlobsInBatches(opts) {
 						message: message || `merge helper exited with code ${code}`
 					};
 				}
+				// A zero exit always comes with the blobs the helper wrote:
+				// runReduceHelper reports a zero exit without a result as a failure.
+				outputs.push(.../** @type {string[]} */ (batchOutputs));
 			}
-			outputs.push(output);
 			merged += group.length;
 			progress(`🧩 Merge round ${round}: batch ${index + 1}/${groups.length} done (${merged}/${current.length} blobs)`);
 		}
 
 		if (previousDir) await fs.rm(previousDir, { recursive: true, force: true });
 		previousDir = roundDir;
+
+		// The final round's set is the result. A normal round that ends with as
+		// many blobs as it started with has hit the cap's floor — every blob is
+		// already as large as one output may be — so stop there instead of
+		// merging the same bytes again forever.
+		if (finalRound || outputs.length >= current.length) {
+			return { ok: true, dir: roundDir, rounds: round, count: outputs.length };
+		}
 		current = outputs;
 	}
 

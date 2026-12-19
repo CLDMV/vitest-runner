@@ -8,7 +8,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T19:39:17-08:00 (1795664357)
+ *	@Last modified time: 2026-12-18T05:12:21-08:00 (1797599541)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -120,6 +120,7 @@ try {
 		...(args.workers !== undefined && { workers: args.workers }),
 		...(args.mergeHeapMb > 0 && { mergeMaxOldSpaceMb: args.mergeHeapMb }),
 		...(args.mergeBatchSize !== undefined && !Number.isNaN(args.mergeBatchSize) && { mergeBatchSize: args.mergeBatchSize }),
+		...(args.mergeSplitBytes !== undefined && !Number.isNaN(args.mergeSplitBytes) && { mergeSplitBytes: args.mergeSplitBytes }),
 		...(Number.isFinite(args.fileTimeout) && args.fileTimeout >= 0 && { fileTimeoutMs: args.fileTimeout * 1000 }),
 		...(Number.isFinite(args.fileIdleTimeout) && args.fileIdleTimeout >= 0 && { fileIdleTimeoutMs: args.fileIdleTimeout * 1000 }),
 		...(args.soloPatterns.length > 0 && { earlyRunPatterns: args.soloPatterns }),

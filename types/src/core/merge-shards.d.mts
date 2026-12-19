@@ -128,6 +128,10 @@ export type MergeOptions = {
      */
     heap?: number;
     /**
+     * - Serialized bytes a merged coverage blob may weigh (see `run()`'s `mergeSplitBytes`).
+     */
+    split?: number;
+    /**
      * - Return a JSON report instead of printing.
      */
     json?: boolean;

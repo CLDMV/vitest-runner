@@ -13,6 +13,24 @@
  */
 export function resolveMergeBatchSize(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
 /**
+ * Resolve the split cap from the option, then the env var, then the default.
+ *
+ * `0` turns splitting off: every merged blob is written as one, however big,
+ * which is what the runner did before #228. Other values are raised to
+ * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
+ * cap can't bring back V8's max string length (#228). Non-integer and
+ * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
+ * to 1.
+ *
+ * @param {number|string|undefined} value - Explicit option value.
+ * @param {NodeJS.ProcessEnv} [env=process.env]
+ * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
+ * @example
+ * resolveMergeSplitBytes(undefined); // 256 MiB, or VITEST_MERGE_SPLIT_BYTES when set
+ * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
+ */
+export function resolveMergeSplitBytes(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
+/**
  * Find the installed vitest package (directory + version) that owns `vitestBin`.
  *
  * @param {string} vitestBin - Absolute path to the vitest binary.
@@ -80,17 +98,26 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * istanbul's `CoverageMap.merge`, execution times are summed (vitest sums them
  * for its duration line too) and module graphs are unioned by module id.
  *
+ * The merged content is written as one blob while it fits: a blob is one
+ * `flatted` string and V8 refuses strings longer than ~512M characters whatever
+ * the heap (#228), so a union too big for one string is spread over several
+ * blobs instead — coverage partitioned by source file (istanbul merging is per
+ * source file, so the union over the outputs is the same map), and the test
+ * files, errors and the module graph (whole, on one blob) placed on the blobs
+ * with room for them; execution time stays on the first blob.
+ *
  * @param {Object} opts
  * @param {string[]} opts.inputs - Blob files to merge.
- * @param {string} opts.output - Path of the merged blob to write.
+ * @param {string} opts.output - Path of the merged blob to write; when the content is spread, the first blob keeps this name and the rest are numbered from it.
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
- * @returns {Promise<void>}
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
+ * @returns {Promise<{ outputs: string[] }>} The blob files written.
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
  */
-export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage }: {
+export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, splitBytes }: {
     inputs: string[];
     output: string;
     expectedVersion: string;
@@ -101,7 +128,10 @@ export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libC
     libCoverage: {
         createCoverageMap: Function;
     } | null;
-}): Promise<void>;
+    splitBytes?: number;
+}): Promise<{
+    outputs: string[];
+}>;
 /**
  * Split `items` into consecutive groups of at most `size`.
  * @template T
@@ -111,13 +141,17 @@ export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libC
  */
 export function chunk<T>(items: T[], size: number): T[][];
 /**
- * Reduce the blobs in rounds to one blob, when there are more than `batchSize`.
+ * Reduce the blobs in rounds until every remaining blob fits one batch, when
+ * there are more than `batchSize`.
  *
  * At or below `batchSize` nothing is merged and the blobs' own folder is
- * returned. Above it, rounds repeat until a single blob is left: stopping at
- * `batchSize` would leave the final `vitest --mergeReports` parsing up to
+ * returned. Above it, rounds merge up to `batchSize` blobs into one blob each:
+ * stopping there would leave the final `vitest --mergeReports` parsing up to
  * `batchSize` whole-include-set coverage maps at once, which is what runs a
- * large suite out of memory.
+ * large suite out of memory. The last round takes every blob that's left and
+ * its helper spreads the union over as many blobs as the `splitBytes` cap
+ * requires (#228), so the loop always ends: in one blob when the union fits
+ * one string, in a set of bounded blobs when it doesn't.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is
@@ -127,6 +161,7 @@ export function chunk<T>(items: T[], size: number): T[][];
  * @param {string[]} opts.blobFiles - Absolute paths of the input blobs.
  * @param {string} opts.scratchDir - Empty directory this function may write into.
  * @param {number} opts.batchSize - Blobs per reduction (≥ 2).
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
  * @param {string} opts.vitestDir - Installed vitest package directory.
  * @param {string} opts.vitestVersion - Installed vitest version.
  * @param {string} opts.cwd
@@ -144,6 +179,7 @@ export function reduceBlobsInBatches(opts: {
     blobFiles: string[];
     scratchDir: string;
     batchSize: number;
+    splitBytes?: number;
     vitestDir: string;
     vitestVersion: string;
     cwd: string;
@@ -165,6 +201,27 @@ export function reduceBlobsInBatches(opts: {
 export const DEFAULT_MERGE_BATCH_SIZE: 50;
 /** Env var that overrides the default batch size (an explicit option wins). */
 export const MERGE_BATCH_SIZE_ENV: "VITEST_MERGE_BATCH_SIZE";
+/**
+ * Serialized bytes a merged blob may weigh. A blob is one `flatted` string and
+ * V8 refuses strings longer than ~512M characters (#228), so a union that
+ * doesn't fit under this cap is spread over several blobs instead of written
+ * as one.
+ */
+export const DEFAULT_MERGE_SPLIT_BYTES: number;
+/**
+ * Floor for {@link resolveMergeSplitBytes}, so a typo can't shatter every merge
+ * into thousands of hairline blobs.
+ */
+export const MIN_MERGE_SPLIT_BYTES: 4096;
+/**
+ * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
+ * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
+ * cap near or past that limit would bring the failure back: every value above
+ * this is lowered to it.
+ */
+export const MAX_MERGE_SPLIT_BYTES: number;
+/** Env var that overrides the default split cap (an explicit option wins). */
+export const MERGE_SPLIT_BYTES_ENV: "VITEST_MERGE_SPLIT_BYTES";
 /** Vitest majors whose blob layout the reducer was verified against. */
 export const SUPPORTED_VITEST_MAJORS: readonly number[];
 /** Exit code the helper uses when a blob doesn't have the expected layout. */

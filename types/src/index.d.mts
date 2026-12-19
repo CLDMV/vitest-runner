@@ -107,6 +107,10 @@ export type RunOptions = {
      */
     mergeBatchSize?: number;
     /**
+     * - Serialized bytes a merged coverage blob may weigh. A blob is one `flatted` string and V8 refuses strings longer than ~512M characters, so a batch whose union of coverage doesn't fit under the cap is spread over several blobs (#228), the coverage partitioned by source file and the test files, errors and the module graph (whole, on one blob) placed on the blobs with room for them, and the final `vitest --mergeReports` runs over that set. Every blob stays under the cap unless one part alone — a source file's coverage, a test-file record, or the whole module graph — weighs more than the cap. Defaults to `VITEST_MERGE_SPLIT_BYTES` or 256 MiB; `0` never splits. Values below 4096 are raised to 4096 and values above 419430400 (400 MiB) are lowered to it, so a cap can't bring back V8's max string length.
+     */
+    mergeSplitBytes?: number;
+    /**
      * - Granularity of `coverage-index.json`: `function` lists test files per source function; `file` keeps one list per source file (the union over its functions, much smaller). An unknown value throws a `TypeError` before anything runs.
      */
     coverageIndexGranularity?: "function" | "file";
@@ -194,7 +198,7 @@ export { createCoverageProgressTracker, noopProgressTracker } from "./core/progr
 export { printCoverageSummary, printMergeOutput, printQuietCoverageFailureDetails } from "./core/report.mjs";
 export { stripAnsi, colourPct } from "./utils/ansi.mjs";
 export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cache.mjs";
-export { DEFAULT_MERGE_BATCH_SIZE, resolveMergeBatchSize } from "./core/merge-batches.mjs";
+export { DEFAULT_MERGE_BATCH_SIZE, DEFAULT_MERGE_SPLIT_BYTES, resolveMergeBatchSize, resolveMergeSplitBytes } from "./core/merge-batches.mjs";
 export { COVERAGE_INDEX_FILENAME, COVERAGE_INDEX_VERSION, COVERAGE_INDEX_VERSION_2, COVERAGE_INDEX_GRANULARITIES, COVERAGE_INDEX_PATHS, readCoverageIndex, coverageIndexTests, writeCoverageIndexFromBlobs } from "./core/coverage-index.mjs";
 export { DEFAULT_FILE_IDLE_TIMEOUT_MS, DEFAULT_FILE_TIMEOUT_MS, killChildProcessGroups, liveChildCount, resolveFileTimeouts } from "./core/watchdog.mjs";
 export { check, parseShard, sortForShards, selectShard, listDigest, checkManifests, readManifests, SHARD_MANIFEST_VERSION, SHARD_MANIFEST_PATTERN } from "./core/shard.mjs";

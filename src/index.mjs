@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T18:53:20-08:00 (1795661600)
+ *	@Last modified time: 2026-12-18T06:00:31-08:00 (1797602431)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -106,6 +106,7 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @property {string} [blobsDir] - Directory for per-file coverage blobs (default `<cwd>/.vitest-coverage-blobs`). Relative paths resolve against `cwd`. Always cleared at the start of a coverage run.
  * @property {boolean} [mergeReports=true] - When `true`, blobs are merged via `vitest --mergeReports`, the coverage summary is printed, and `blobsDir` is deleted at the end. When `false`, the run stops after producing blobs: no merge, no summary, and `blobsDir` is left populated for an external merge step.
  * @property {number} [mergeBatchSize] - Blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`, so the merge stays within bounded memory however many test files there are. Each batch of up to this many blobs is merged into one blob in its own process, in rounds, until the count fits. Defaults to `VITEST_MERGE_BATCH_SIZE` or 50; `0` always merges in one process. Values below 2 are raised to 2.
+ * @property {number} [mergeSplitBytes] - Serialized bytes a merged coverage blob may weigh. A blob is one `flatted` string and V8 refuses strings longer than ~512M characters, so a batch whose union of coverage doesn't fit under the cap is spread over several blobs (#228), the coverage partitioned by source file and the test files, errors and the module graph (whole, on one blob) placed on the blobs with room for them, and the final `vitest --mergeReports` runs over that set. Every blob stays under the cap unless one part alone — a source file's coverage, a test-file record, or the whole module graph — weighs more than the cap. Defaults to `VITEST_MERGE_SPLIT_BYTES` or 256 MiB; `0` never splits. Values below 4096 are raised to 4096 and values above 419430400 (400 MiB) are lowered to it, so a cap can't bring back V8's max string length.
  * @property {"function"|"file"} [coverageIndexGranularity="function"] - Granularity of `coverage-index.json`: `function` lists test files per source function; `file` keeps one list per source file (the union over its functions, much smaller). An unknown value throws a `TypeError` before anything runs.
  * @property {"full"|"table"} [coverageIndexPaths="table"] - How `coverage-index.json` stores test paths: `table` writes each path once in a `tests` array and lists indexes into it; `full` writes every path inline (the original layout, very large on a big suite). An unknown value throws a `TypeError` before anything runs. See the README's "Coverage index" section.
  * @property {boolean} [coverageIndex=true] - With `mergeReports`, write `<reportsDirectory>/coverage-index.json` after the merge: for each source file, its functions and the test files that executed each one (module top-level code left out). Lets a repo re-run only the tests that reach one source file. `false` skips it.
@@ -387,6 +388,7 @@ async function runImpl(opts, scratchRoot) {
 		worstCoverageCount = 10,
 		blobsDir: blobsDirOpt,
 		mergeBatchSize,
+		mergeSplitBytes,
 		coverageIndex = true,
 		coverageIndexGranularity = DEFAULT_COVERAGE_INDEX_GRANULARITY,
 		coverageIndexPaths = DEFAULT_COVERAGE_INDEX_PATHS,
@@ -781,6 +783,7 @@ async function runImpl(opts, scratchRoot) {
 				extraArgs: cacheArgs,
 				quietOutput: coverageQuiet || json,
 				batchSize: mergeBatchSize,
+				splitBytes: mergeSplitBytes,
 				// Under the run's scratch root, so a signal exit removes it too (see run()).
 				scratchDir: path.join(scratchRoot, "merge-batches")
 			}));
@@ -1216,7 +1219,12 @@ export { stripAnsi, colourPct } from "./utils/ansi.mjs";
 export { buildNodeOptions } from "./utils/env.mjs";
 export { makeRunTmpDir } from "./core/scratch.mjs";
 export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cache.mjs";
-export { DEFAULT_MERGE_BATCH_SIZE, resolveMergeBatchSize } from "./core/merge-batches.mjs";
+export {
+	DEFAULT_MERGE_BATCH_SIZE,
+	DEFAULT_MERGE_SPLIT_BYTES,
+	resolveMergeBatchSize,
+	resolveMergeSplitBytes
+} from "./core/merge-batches.mjs";
 export {
 	COVERAGE_INDEX_FILENAME,
 	COVERAGE_INDEX_VERSION,
