@@ -334,8 +334,9 @@ export function runVitestDirect(opts) {
  * in rounds until every blob fits one batch (each batch merged in its own helper
  * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
  * parses each source file's coverage once. Every merged blob is capped at
- * `splitBytes`: a batch whose union doesn't fit one string is spread over
- * several blobs, so the merge can't die on V8's max string length (#228). At or
+ * `splitBytes` (characters, UTF-16 code units of the serialized JSON): a batch
+ * whose union doesn't fit one string is spread over several blobs, so the merge
+ * can't die on V8's max string length (#228). At or
  * below `batchSize` nothing changes. The reduction's files live under
  * `scratchDir` and are removed on every exit path. If the installed vitest or
  * the blobs don't have the supported layout, the run falls back to merging all
@@ -350,7 +351,7 @@ export function runVitestDirect(opts) {
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
  * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, splitBytes?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
- *   `splitBytes` defaults to `VITEST_MERGE_SPLIT_BYTES` or 256 MiB (`0` = never split); see core/merge-batches.mjs.
+ *   `splitBytes` defaults to `VITEST_MERGE_SPLIT_BYTES` or 268435456 characters (`0` = never split); see core/merge-batches.mjs.
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
  * @example

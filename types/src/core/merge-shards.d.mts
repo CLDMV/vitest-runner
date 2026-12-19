@@ -128,7 +128,7 @@ export type MergeOptions = {
      */
     heap?: number;
     /**
-     * - Serialized bytes a merged coverage blob may weigh (see `run()`'s `mergeSplitBytes`).
+     * - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (see `run()`'s `mergeSplitBytes`).
      */
     split?: number;
     /**

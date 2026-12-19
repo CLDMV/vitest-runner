@@ -65,8 +65,9 @@ ${chalk.bold("SPECIAL FLAGS:")}
                          indexes) or full (every path inline; the original, much larger layout)
   --merge-batch-size <n>  Merge coverage blobs in batches of n when there are more than n,
                          keeping the merge's memory bounded (default: 50; 0 = one merge)
-  --merge-split-bytes <n> Serialized bytes a merged coverage blob may weigh; a batch too big for
-                         one string is spread over several blobs (default: 268435456; 0 = never
+  --merge-split-bytes <n> Serialized characters (UTF-16 code units of the JSON, roughly bytes for
+                         ASCII paths) a merged coverage blob may weigh; a batch too big for one
+                         string is spread over several blobs (default: 268435456; 0 = never
                          split; above 419430400 lowered to it)
   --merge-heap-mb <mb>    Heap limit for the coverage merge only (default: VITEST_MERGE_HEAP_MB,
                          else VITEST_HEAP_MB)
@@ -105,7 +106,8 @@ ${chalk.bold("ENVIRONMENT VARIABLES:")}
   VITEST_MERGE_HEAP_MB   Max heap size for the coverage merge (default: VITEST_HEAP_MB,
                          overridden by --merge-heap-mb)
   VITEST_MERGE_BATCH_SIZE  Coverage merge batch size (default: 50, overridden by --merge-batch-size)
-  VITEST_MERGE_SPLIT_BYTES  Serialized bytes a merged coverage blob may weigh (default: 268435456,
+  VITEST_MERGE_SPLIT_BYTES  Serialized characters (UTF-16 code units of the JSON, roughly bytes for
+                         ASCII paths) a merged coverage blob may weigh (default: 268435456,
                          overridden by --merge-split-bytes; above 419430400 lowered to it)
   VITEST_FILE_TIMEOUT    Per-file time limit in seconds (default: 1800, overridden by --file-timeout)
   VITEST_FILE_IDLE_TIMEOUT  Per-file idle limit in seconds (default: 600, overridden by --file-idle-timeout)
