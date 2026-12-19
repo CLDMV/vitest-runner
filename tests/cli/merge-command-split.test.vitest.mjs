@@ -30,12 +30,23 @@ describe("parseMergeArguments — --split", () => {
 		expect(parseMergeArguments(["--split=1048576", "shards/1"]).split).toBe(1048576);
 		expect(parseMergeArguments(["shards/1", "--split", "0"]).split).toBe(0);
 	});
-	it("rejects a value that isn't a whole number of bytes", () => {
+	it("rejects a value that isn't a whole number of characters", () => {
 		expect(() => parseMergeArguments(["--split", "abc"])).toThrow(TypeError);
 		expect(() => parseMergeArguments(["--split", "abc"])).toThrow(/whole number/);
 		expect(() => parseMergeArguments(["--split=1.5"])).toThrow(TypeError);
 	});
-	it("documents --split in the merge help", () => {
+	it("rejects an empty value, which Number would read as 0 — splitting off", () => {
+		expect(() => parseMergeArguments(["--split="])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split="])).toThrow(/whole number/);
+		expect(() => parseMergeArguments(["--split", ""])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split", " "])).toThrow(TypeError);
+	});
+	it("rejects a negative value, which the resolver would silently ignore", () => {
+		expect(() => parseMergeArguments(["--split", "-5"])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split=-5"])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split", "-5"])).toThrow(/whole number/);
+	});
+	it("documents --split in the merge help, with the ceiling", () => {
 		const logs = [];
 		const original = console.log;
 		console.log = (...args) => logs.push(args.join(" "));
@@ -44,6 +55,10 @@ describe("parseMergeArguments — --split", () => {
 		} finally {
 			console.log = original;
 		}
-		expect(logs.join("\n")).toContain("--split <bytes>");
+		const help = logs.join("\n");
+		expect(help).toContain("--split <characters>");
+		// The ceiling the resolver lowers values to, as --merge-split-bytes and
+		// the README say.
+		expect(help).toContain("419430400");
 	});
 });

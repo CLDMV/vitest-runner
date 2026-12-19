@@ -32,12 +32,14 @@
  * A merged blob is one `flatted` string, and V8 refuses strings longer than
  * ~512M characters whatever the heap (#228): a suite whose union of coverage
  * doesn't fit in one string cannot end in one blob at all. Every blob the
- * reduction writes is therefore kept under `splitBytes` — a batch whose union
- * doesn't fit is spread over several blobs, partitioned by source file (istanbul
- * merging is per source file, so the union over the outputs is the same map).
- * The only blob that can weigh more than the cap is one carrying a single part
- * heavier than the cap itself — a source file's coverage can't be split below
- * the file, and the same goes for one huge test-file record or module graph.
+ * reduction writes is therefore kept under `splitBytes` — counted in characters
+ * (UTF-16 code units) of the serialized JSON, roughly bytes for ASCII paths —
+ * a batch whose union doesn't fit is spread over several blobs, partitioned by
+ * source file (istanbul merging is per source file, so the union over the
+ * outputs is the same map). The only blob that can weigh more than the cap is
+ * one carrying a single part heavier than the cap itself — a source file's
+ * coverage can't be split below the file, and the same goes for one huge
+ * test-file record or module graph.
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
@@ -64,10 +66,11 @@ export const DEFAULT_MERGE_BATCH_SIZE = 50;
 export const MERGE_BATCH_SIZE_ENV = "VITEST_MERGE_BATCH_SIZE";
 
 /**
- * Serialized bytes a merged blob may weigh. A blob is one `flatted` string and
- * V8 refuses strings longer than ~512M characters (#228), so a union that
- * doesn't fit under this cap is spread over several blobs instead of written
- * as one.
+ * Serialized size a merged blob may weigh, counted in characters (UTF-16 code
+ * units) of the serialized JSON — what V8's string limit counts, and roughly
+ * bytes for ASCII paths. A blob is one `flatted` string and V8 refuses strings
+ * longer than ~512M characters (#228), so a union that doesn't fit under this
+ * cap is spread over several blobs instead of written as one.
  */
 export const DEFAULT_MERGE_SPLIT_BYTES = 256 * 1024 * 1024;
 
@@ -81,7 +84,8 @@ export const MIN_MERGE_SPLIT_BYTES = 4096;
  * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
  * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
  * cap near or past that limit would bring the failure back: every value above
- * this is lowered to it.
+ * this is lowered to it. Like the cap itself, this counts characters (UTF-16
+ * code units) of the serialized JSON, not bytes.
  */
 export const MAX_MERGE_SPLIT_BYTES = 400 * 1024 * 1024;
 
@@ -137,18 +141,19 @@ export function resolveMergeBatchSize(value, env = process.env) {
  * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
  * cap can't bring back V8's max string length (#228). Non-integer and
  * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
- * to 1.
+ * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
+ * would read as `0` — splitting off).
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
  * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
  * @example
- * resolveMergeSplitBytes(undefined); // 256 MiB, or VITEST_MERGE_SPLIT_BYTES when set
+ * resolveMergeSplitBytes(undefined); // 268435456 characters, or VITEST_MERGE_SPLIT_BYTES when set
  * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
  */
 export function resolveMergeSplitBytes(value, env = process.env) {
 	for (const candidate of [value, env[MERGE_SPLIT_BYTES_ENV]]) {
-		if (candidate === undefined || candidate === null || candidate === "") continue;
+		if (candidate === undefined || candidate === null || String(candidate).trim() === "") continue;
 		const n = Number(candidate);
 		if (!Number.isInteger(n) || n < 0) continue;
 		if (n === 0) return 0;
@@ -383,7 +388,7 @@ export class EnvironmentModulesAccumulator {
  * @param {number} opts.executionTime - Summed execution time.
  * @param {EnvironmentModulesAccumulator} opts.environmentModules - The unioned module graphs.
  * @param {{ stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
- * @param {number} opts.splitBytes - Serialized bytes a blob may weigh; `0` never splits.
+ * @param {number} opts.splitBytes - Serialized characters (UTF-16 code units) a blob may weigh; `0` never splits.
  * @param {number} opts.inputBytes - Serialized length (characters) of the batch's inputs.
  * @returns {Promise<string[]>} The blob files written; one unless the content was spread.
  */
@@ -418,7 +423,8 @@ async function writeReducedBlobs({
 
 	// Measure what every part serializes to: the coverage per source file (so
 	// it can be packed per blob), the test files and errors per entry, and the
-	// module graphs whole.
+	// module graphs whole. All sizes are characters (UTF-16 code units) of the
+	// serialized JSON — the same unit the cap counts.
 	const envModules = environmentModules.toJSON();
 	const covSizes = new Map();
 	if (coverageMap) {
@@ -436,22 +442,6 @@ async function writeReducedBlobs({
 	// so a blob only weighs more than the cap when one part alone does. The
 	// module graph is one part: its ids reference one shared id table, so it
 	// can't be split below the graph.
-	/** @type {{ coverage: string[], files: unknown[], errors: unknown[], bytes: number }[]} */
-	const bins = [];
-	/** @param {number} size @param {(bin: (typeof bins)[number]) => void} drop */
-	const place = (size, drop) => {
-		let best = null;
-		for (const bin of bins) {
-			if (bin.bytes + size > packTarget) continue;
-			if (!best || bin.bytes > best.bytes) best = bin;
-		}
-		if (!best) {
-			best = { coverage: [], files: [], errors: [], bytes: 0 };
-			bins.push(best);
-		}
-		drop(best);
-		best.bytes += size;
-	};
 	/** @typedef {{ size: number, coverageFile?: string, testFile?: unknown, error?: unknown, graphs?: boolean }} MergePart */
 	/** @type {MergePart[]} */
 	const parts = [
@@ -460,36 +450,92 @@ async function writeReducedBlobs({
 		...errors.map((error, i) => ({ size: errorSizes[i], error })),
 		{ size: envModulesBytes, graphs: true }
 	].sort((a, b) => b.size - a.size);
-	let graphBin = null;
-	for (const part of parts) {
-		place(part.size, (bin) => {
-			if (part.coverageFile) bin.coverage.push(part.coverageFile);
-			else if (part.testFile) bin.files.push(part.testFile);
-			else if (part.error) bin.errors.push(part.error);
-			else graphBin = bin;
-		});
-	}
+
+	/**
+	 * Pack parts into bins of at most `target` measured characters, each into
+	 * the fullest bin it still fits (the caller pre-sorts biggest first).
+	 * @param {MergePart[]} sortedParts
+	 * @param {number} target
+	 * @returns {{ parts: MergePart[], bytes: number }[]}
+	 */
+	const packParts = (sortedParts, target) => {
+		/** @type {{ parts: MergePart[], bytes: number }[]} */
+		const bins = [];
+		for (const part of sortedParts) {
+			let best = null;
+			for (const bin of bins) {
+				if (bin.bytes + part.size > target) continue;
+				if (!best || bin.bytes > best.bytes) best = bin;
+			}
+			if (!best) {
+				best = { parts: [], bytes: 0 };
+				bins.push(best);
+			}
+			best.parts.push(part);
+			best.bytes += part.size;
+		}
+		return bins;
+	};
+
+	// Serialize one bin's parts. A part is told apart by which field it
+	// carries — by presence, not truthiness (a falsy record still counts).
+	const serializeBin = (binParts, time) => {
+		/** @type {string[]} */
+		const binCoverage = [];
+		/** @type {unknown[]} */
+		const binFiles = [];
+		/** @type {unknown[]} */
+		const binErrors = [];
+		let hasGraphs = false;
+		for (const part of binParts) {
+			if ("coverageFile" in part) binCoverage.push(/** @type {string} */ (part.coverageFile));
+			else if ("testFile" in part) binFiles.push(part.testFile);
+			else if ("error" in part) binErrors.push(part.error);
+			else hasGraphs = true;
+		}
+		return flatted.stringify([
+			expectedVersion,
+			binFiles,
+			binErrors,
+			coverageMap && binCoverage.length > 0
+				? Object.fromEntries(binCoverage.map((file) => [file, coverageMap.fileCoverageFor(file).toJSON()]))
+				: undefined,
+			time,
+			hasGraphs ? envModules : {}
+		]);
+	};
 
 	const outputs = [];
-	const count = Math.max(1, bins.length);
-	for (let i = 0; i < count; i++) {
-		const bin = bins[i] ?? { coverage: [], files: [], errors: [], bytes: 0 };
-		const coverage =
-			coverageMap && bin.coverage.length > 0
-				? Object.fromEntries(bin.coverage.map((file) => [file, coverageMap.fileCoverageFor(file).toJSON()]))
-				: undefined;
-		const blobPath = count === 1 || i === 0 ? output : path.join(path.dirname(output), `${path.basename(output, ".blob")}-${i + 1}.blob`);
-		const content = flatted.stringify([
-			expectedVersion,
-			bin.files,
-			bin.errors,
-			coverage,
-			i === 0 ? executionTime : 0,
-			bin === graphBin ? envModules : {}
-		]);
-		await fs.writeFile(blobPath, content, "utf-8");
-		outputs.push(blobPath);
-	}
+	/**
+	 * Write one blob per bin — or, when a bin's parts weighed apart under the
+	 * pack target but serialize together over the cap, re-pack them with a
+	 * target lowered by the measured inflation and write those bins instead.
+	 * A single part is never re-split: a source file's coverage, a test-file
+	 * record or the module graph can't be split below itself, so a blob
+	 * carrying one part alone may weigh more than the cap (#228's exception).
+	 * @param {{ parts: MergePart[], bytes: number }[]} bins
+	 * @returns {Promise<void>}
+	 */
+	const writeBins = async (bins) => {
+		for (const bin of bins) {
+			const content = serializeBin(bin.parts, outputs.length === 0 ? executionTime : 0);
+			if (content.length > splitBytes && bin.parts.length > 1) {
+				// Together they weigh more than apart: the re-packed target is
+				// below the parts' own sum, so this always ends in at least two
+				// smaller bins and the recursion terminates.
+				const rescaled = Math.max(1, Math.floor(packTarget * (bin.bytes / content.length)));
+				await writeBins(packParts(bin.parts, rescaled));
+				continue;
+			}
+			const blobPath =
+				outputs.length === 0 ? output : path.join(path.dirname(output), `${path.basename(output, ".blob")}-${outputs.length + 1}.blob`);
+			await fs.writeFile(blobPath, content, "utf-8");
+			outputs.push(blobPath);
+		}
+	};
+	const bins = packParts(parts, packTarget);
+	if (bins.length === 0) bins.push({ parts: [], bytes: 0 });
+	await writeBins(bins);
 	return outputs;
 }
 
@@ -515,7 +561,7 @@ async function writeReducedBlobs({
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
- * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
  * @returns {Promise<{ outputs: string[] }>} The blob files written.
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
@@ -654,7 +700,7 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * @param {string[]} opts.blobFiles - Absolute paths of the input blobs.
  * @param {string} opts.scratchDir - Empty directory this function may write into.
  * @param {number} opts.batchSize - Blobs per reduction (≥ 2).
- * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
  * @param {string} opts.vitestDir - Installed vitest package directory.
  * @param {string} opts.vitestVersion - Installed vitest version.
  * @param {string} opts.cwd

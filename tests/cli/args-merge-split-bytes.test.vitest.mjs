@@ -39,11 +39,22 @@ describe("parseArguments — --merge-split-bytes", () => {
 		expect(parseArguments(["--merge-split-bytes", "1e9"]).mergeSplitBytes).toBe(1_000_000_000);
 		expect(parseArguments(["--merge-split-bytes=1e9"]).mergeSplitBytes).toBe(1_000_000_000);
 	});
-	it("rejects a value that isn't a whole number of bytes", () => {
+	it("rejects a value that isn't a whole number of characters", () => {
 		expect(() => parseArguments(["--merge-split-bytes", "abc"])).toThrow(TypeError);
 		expect(() => parseArguments(["--merge-split-bytes", "abc"])).toThrow(/whole number/);
 		expect(() => parseArguments(["--merge-split-bytes=1.5"])).toThrow(TypeError);
 		expect(() => parseArguments(["--merge-split-bytes"])).toThrow(TypeError);
+	});
+	it("rejects an empty value, which Number would read as 0 — splitting off", () => {
+		expect(() => parseArguments(["--merge-split-bytes="])).toThrow(TypeError);
+		expect(() => parseArguments(["--merge-split-bytes="])).toThrow(/whole number/);
+		expect(() => parseArguments(["--merge-split-bytes", ""])).toThrow(TypeError);
+		expect(() => parseArguments(["--merge-split-bytes", " "])).toThrow(TypeError);
+	});
+	it("rejects a negative value, which the resolver would silently ignore", () => {
+		expect(() => parseArguments(["--merge-split-bytes", "-5"])).toThrow(TypeError);
+		expect(() => parseArguments(["--merge-split-bytes=-5"])).toThrow(TypeError);
+		expect(() => parseArguments(["--merge-split-bytes", "-5"])).toThrow(/whole number/);
 	});
 });
 

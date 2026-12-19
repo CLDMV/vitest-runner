@@ -35,7 +35,7 @@
  * @property {string|undefined} coverageIndexPaths - How `coverage-index.json` stores test paths (`--coverage-index-paths <full|table>`), or undefined.
  * @property {number|undefined} mergeHeapMb - Heap ceiling in MB for the coverage merge only (`--merge-heap-mb <mb>`), or undefined.
  * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined.
- * @property {number|undefined} mergeSplitBytes - Serialized bytes a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
+ * @property {number|undefined} mergeSplitBytes - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
  * @property {number|undefined} fileTimeout - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
  * @property {number|undefined} fileIdleTimeout - Per-file idle limit in seconds (`--file-idle-timeout <s>`; `0` = no limit), or undefined.
  * @property {boolean} help - Whether `--help` / `-h` was passed.
@@ -54,17 +54,21 @@
 import { parseShard } from "../core/shard.mjs";
 
 /**
- * Read a whole number of bytes for `--merge-split-bytes`. `parseInt` floors
- * `1e9` to 1, which the resolver raises to its 4096 floor — one blob per source
- * file and thousands of blobs to the final merge — so the value is read with
- * `Number` and must be a whole number.
+ * Read a whole number of characters for `--merge-split-bytes`. `parseInt`
+ * floors `1e9` to 1, which the resolver raises to its 4096 floor — one blob per
+ * source file and thousands of blobs to the final merge — so the value is read
+ * with `Number` and must be a whole number. An empty value (`--merge-split-bytes=`
+ * or a bare `""`) would read as `Number("") === 0` — splitting off — and a
+ * negative one would be silently ignored by the resolver, so both are rejected
+ * here.
  * @param {string} flag
  * @param {string|undefined} value
  * @returns {number}
  */
 function wholeBytes(flag, value) {
 	const n = Number(value);
-	if (!Number.isInteger(n)) throw new TypeError(`vitest-runner: ${flag} needs a whole number of bytes, got ${value}`);
+	if (value === undefined || String(value).trim() === "" || !Number.isInteger(n) || n < 0)
+		throw new TypeError(`vitest-runner: ${flag} needs a whole number of characters ≥ 0, got ${value}`);
 	return n;
 }
 

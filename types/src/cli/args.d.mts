@@ -74,7 +74,7 @@ export type ParsedArgs = {
      */
     mergeBatchSize: number | undefined;
     /**
-     * - Serialized bytes a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
+     * - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
      */
     mergeSplitBytes: number | undefined;
     /**

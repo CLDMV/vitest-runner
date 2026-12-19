@@ -63,7 +63,7 @@ export type ParsedMergeArgs = {
      */
     heap: number | undefined;
     /**
-     * - `--split <bytes>`; serialized bytes a merged coverage blob may weigh.
+     * - `--split <characters>`; serialized characters (UTF-16 code units) a merged coverage blob may weigh.
      */
     split: number | undefined;
     /**

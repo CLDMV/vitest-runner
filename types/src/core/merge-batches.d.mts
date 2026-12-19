@@ -20,13 +20,14 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
  * cap can't bring back V8's max string length (#228). Non-integer and
  * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
- * to 1.
+ * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
+ * would read as `0` — splitting off).
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
  * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
  * @example
- * resolveMergeSplitBytes(undefined); // 256 MiB, or VITEST_MERGE_SPLIT_BYTES when set
+ * resolveMergeSplitBytes(undefined); // 268435456 characters, or VITEST_MERGE_SPLIT_BYTES when set
  * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
  */
 export function resolveMergeSplitBytes(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
@@ -112,7 +113,7 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
- * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
  * @returns {Promise<{ outputs: string[] }>} The blob files written.
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
@@ -161,7 +162,7 @@ export function chunk<T>(items: T[], size: number): T[][];
  * @param {string[]} opts.blobFiles - Absolute paths of the input blobs.
  * @param {string} opts.scratchDir - Empty directory this function may write into.
  * @param {number} opts.batchSize - Blobs per reduction (≥ 2).
- * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized bytes a merged blob may weigh (`0` never splits).
+ * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
  * @param {string} opts.vitestDir - Installed vitest package directory.
  * @param {string} opts.vitestVersion - Installed vitest version.
  * @param {string} opts.cwd
@@ -202,10 +203,11 @@ export const DEFAULT_MERGE_BATCH_SIZE: 50;
 /** Env var that overrides the default batch size (an explicit option wins). */
 export const MERGE_BATCH_SIZE_ENV: "VITEST_MERGE_BATCH_SIZE";
 /**
- * Serialized bytes a merged blob may weigh. A blob is one `flatted` string and
- * V8 refuses strings longer than ~512M characters (#228), so a union that
- * doesn't fit under this cap is spread over several blobs instead of written
- * as one.
+ * Serialized size a merged blob may weigh, counted in characters (UTF-16 code
+ * units) of the serialized JSON — what V8's string limit counts, and roughly
+ * bytes for ASCII paths. A blob is one `flatted` string and V8 refuses strings
+ * longer than ~512M characters (#228), so a union that doesn't fit under this
+ * cap is spread over several blobs instead of written as one.
  */
 export const DEFAULT_MERGE_SPLIT_BYTES: number;
 /**
@@ -217,7 +219,8 @@ export const MIN_MERGE_SPLIT_BYTES: 4096;
  * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
  * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
  * cap near or past that limit would bring the failure back: every value above
- * this is lowered to it.
+ * this is lowered to it. Like the cap itself, this counts characters (UTF-16
+ * code units) of the serialized JSON, not bytes.
  */
 export const MAX_MERGE_SPLIT_BYTES: number;
 /** Env var that overrides the default split cap (an explicit option wins). */

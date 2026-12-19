@@ -33,7 +33,7 @@ import { check, merge } from "../index.mjs";
  * @property {string|undefined} paths - `--index-paths <table|full>`.
  * @property {number|undefined} batch - `--batch <n>`.
  * @property {number|undefined} heap - `--heap <mb>`.
- * @property {number|undefined} split - `--split <bytes>`; serialized bytes a merged coverage blob may weigh.
+ * @property {number|undefined} split - `--split <characters>`; serialized characters (UTF-16 code units) a merged coverage blob may weigh.
  * @property {string|undefined} config - `--config <path>`.
  * @property {boolean} json - `--json`.
  * @property {boolean} help - `--help` / `-h`.
@@ -41,15 +41,17 @@ import { check, merge } from "../index.mjs";
  */
 
 /**
- * Read an integer option value.
+ * Read an integer option value. An empty value (`--split=`) would read as
+ * `Number("") === 0` — splitting off — and a negative one would be silently
+ * ignored by the resolver, so both are rejected here.
  * @param {string} flag
  * @param {string|undefined} value
  * @returns {number}
  */
 function integer(flag, value) {
 	const n = Number(value);
-	if (value === undefined || !Number.isInteger(n) || n < 0)
-		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number, got ${value}`);
+	if (value === undefined || String(value).trim() === "" || !Number.isInteger(n) || n < 0)
+		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number ≥ 0, got ${value}`);
 	return n;
 }
 
@@ -146,8 +148,9 @@ ${chalk.bold("OPTIONS:")}
   --index-paths <table|full>
   --batch <n>              Merge batch size (default: 50 or VITEST_MERGE_BATCH_SIZE; 0 = one merge)
   --heap <mb>              Heap limit for the merge processes (default: VITEST_MERGE_HEAP_MB, else VITEST_HEAP_MB)
-  --split <bytes>          Serialized bytes a merged coverage blob may weigh (default: 268435456 or
-                           VITEST_MERGE_SPLIT_BYTES; 0 = never split)
+  --split <characters>     Serialized characters (UTF-16 code units of the JSON, roughly bytes for
+                           ASCII paths) a merged coverage blob may weigh (default: 268435456 or
+                           VITEST_MERGE_SPLIT_BYTES; 0 = never split; above 419430400 lowered to it)
   --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable
   --json                   Print a JSON report instead
