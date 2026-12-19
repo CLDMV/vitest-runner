@@ -33,6 +33,18 @@ describe("parseArguments — --merge-split-bytes", () => {
 	it("reads the = form, including 0", () => {
 		expect(parseArguments(["--merge-split-bytes=0"]).mergeSplitBytes).toBe(0);
 	});
+	it("reads scientific notation as its whole-number value, not a parseInt floor", () => {
+		// parseInt("1e9") is 1, which the resolver raises to the 4096 floor —
+		// one blob per source file. The value must arrive whole.
+		expect(parseArguments(["--merge-split-bytes", "1e9"]).mergeSplitBytes).toBe(1_000_000_000);
+		expect(parseArguments(["--merge-split-bytes=1e9"]).mergeSplitBytes).toBe(1_000_000_000);
+	});
+	it("rejects a value that isn't a whole number of bytes", () => {
+		expect(() => parseArguments(["--merge-split-bytes", "abc"])).toThrow(TypeError);
+		expect(() => parseArguments(["--merge-split-bytes", "abc"])).toThrow(/whole number/);
+		expect(() => parseArguments(["--merge-split-bytes=1.5"])).toThrow(TypeError);
+		expect(() => parseArguments(["--merge-split-bytes"])).toThrow(TypeError);
+	});
 });
 
 describe("package exports", () => {

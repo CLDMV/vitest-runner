@@ -17,11 +17,14 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  *
  * `0` turns splitting off: every merged blob is written as one, however big,
  * which is what the runner did before #228. Other values are raised to
- * {@link MIN_MERGE_SPLIT_BYTES}; non-numeric values are ignored.
+ * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
+ * cap can't bring back V8's max string length (#228). Non-integer and
+ * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
+ * to 1.
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
- * @returns {number} `0` (splitting off) or an integer ≥ {@link MIN_MERGE_SPLIT_BYTES}.
+ * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
  * @example
  * resolveMergeSplitBytes(undefined); // 256 MiB, or VITEST_MERGE_SPLIT_BYTES when set
  * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
@@ -100,7 +103,8 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * the heap (#228), so a union too big for one string is spread over several
  * blobs instead — coverage partitioned by source file (istanbul merging is per
  * source file, so the union over the outputs is the same map), and the test
- * files, errors, module graphs and execution time spread over them.
+ * files, errors and the module graph (whole, on one blob) placed on the blobs
+ * with room for them; execution time stays on the first blob.
  *
  * @param {Object} opts
  * @param {string[]} opts.inputs - Blob files to merge.
@@ -209,6 +213,13 @@ export const DEFAULT_MERGE_SPLIT_BYTES: number;
  * into thousands of hairline blobs.
  */
 export const MIN_MERGE_SPLIT_BYTES: 4096;
+/**
+ * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
+ * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
+ * cap near or past that limit would bring the failure back: every value above
+ * this is lowered to it.
+ */
+export const MAX_MERGE_SPLIT_BYTES: number;
 /** Env var that overrides the default split cap (an explicit option wins). */
 export const MERGE_SPLIT_BYTES_ENV: "VITEST_MERGE_SPLIT_BYTES";
 /** Vitest majors whose blob layout the reducer was verified against. */

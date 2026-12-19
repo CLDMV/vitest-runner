@@ -53,6 +53,21 @@
 
 import { parseShard } from "../core/shard.mjs";
 
+/**
+ * Read a whole number of bytes for `--merge-split-bytes`. `parseInt` floors
+ * `1e9` to 1, which the resolver raises to its 4096 floor — one blob per source
+ * file and thousands of blobs to the final merge — so the value is read with
+ * `Number` and must be a whole number.
+ * @param {string} flag
+ * @param {string|undefined} value
+ * @returns {number}
+ */
+function wholeBytes(flag, value) {
+	const n = Number(value);
+	if (!Number.isInteger(n)) throw new TypeError(`vitest-runner: ${flag} needs a whole number of bytes, got ${value}`);
+	return n;
+}
+
 /** Runner-owned flags that must not be forwarded to vitest. */
 const RUNNER_FLAGS = new Set([
 	"--test-list",
@@ -178,9 +193,9 @@ export function parseArguments(args) {
 		} else if (arg.startsWith("--merge-batch-size=")) {
 			mergeBatchSize = parseInt(arg.slice("--merge-batch-size=".length), 10);
 		} else if (arg === "--merge-split-bytes") {
-			mergeSplitBytes = parseInt(args[++i], 10);
+			mergeSplitBytes = wholeBytes(arg, args[++i]);
 		} else if (arg.startsWith("--merge-split-bytes=")) {
-			mergeSplitBytes = parseInt(arg.slice("--merge-split-bytes=".length), 10);
+			mergeSplitBytes = wholeBytes("--merge-split-bytes", arg.slice("--merge-split-bytes=".length));
 		} else if (arg === "--file-timeout") {
 			fileTimeout = Number(args[++i]);
 		} else if (arg.startsWith("--file-timeout=")) {

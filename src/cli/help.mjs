@@ -66,7 +66,8 @@ ${chalk.bold("SPECIAL FLAGS:")}
   --merge-batch-size <n>  Merge coverage blobs in batches of n when there are more than n,
                          keeping the merge's memory bounded (default: 50; 0 = one merge)
   --merge-split-bytes <n> Serialized bytes a merged coverage blob may weigh; a batch too big for
-                         one string is spread over several blobs (default: 268435456; 0 = never split)
+                         one string is spread over several blobs (default: 268435456; 0 = never
+                         split; above 419430400 lowered to it)
   --merge-heap-mb <mb>    Heap limit for the coverage merge only (default: VITEST_MERGE_HEAP_MB,
                          else VITEST_HEAP_MB)
   --file-timeout <s>      Kill a test file's processes and fail it after s seconds
@@ -105,7 +106,7 @@ ${chalk.bold("ENVIRONMENT VARIABLES:")}
                          overridden by --merge-heap-mb)
   VITEST_MERGE_BATCH_SIZE  Coverage merge batch size (default: 50, overridden by --merge-batch-size)
   VITEST_MERGE_SPLIT_BYTES  Serialized bytes a merged coverage blob may weigh (default: 268435456,
-                         overridden by --merge-split-bytes)
+                         overridden by --merge-split-bytes; above 419430400 lowered to it)
   VITEST_FILE_TIMEOUT    Per-file time limit in seconds (default: 1800, overridden by --file-timeout)
   VITEST_FILE_IDLE_TIMEOUT  Per-file idle limit in seconds (default: 600, overridden by --file-idle-timeout)
   VITEST_RUNNER_TMP      Set by the runner in each child — this run's per-file scratch

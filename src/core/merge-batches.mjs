@@ -77,14 +77,21 @@ export const DEFAULT_MERGE_SPLIT_BYTES = 256 * 1024 * 1024;
  */
 export const MIN_MERGE_SPLIT_BYTES = 4096;
 
+/**
+ * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
+ * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
+ * cap near or past that limit would bring the failure back: every value above
+ * this is lowered to it.
+ */
+export const MAX_MERGE_SPLIT_BYTES = 400 * 1024 * 1024;
+
 /** Env var that overrides the default split cap (an explicit option wins). */
 export const MERGE_SPLIT_BYTES_ENV = "VITEST_MERGE_SPLIT_BYTES";
 
 /**
  * Fraction of the split cap a blob's content is packed into. The rest absorbs
- * what rides along with the coverage (test files, errors, module graphs) and
  * the small difference between a part measured on its own and serialized
- * together with the others.
+ * together with the others in one blob.
  * @type {number}
  */
 const PACK_TARGET_RATIO = 0.75;
@@ -127,11 +134,14 @@ export function resolveMergeBatchSize(value, env = process.env) {
  *
  * `0` turns splitting off: every merged blob is written as one, however big,
  * which is what the runner did before #228. Other values are raised to
- * {@link MIN_MERGE_SPLIT_BYTES}; non-numeric values are ignored.
+ * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
+ * cap can't bring back V8's max string length (#228). Non-integer and
+ * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
+ * to 1.
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
- * @returns {number} `0` (splitting off) or an integer ≥ {@link MIN_MERGE_SPLIT_BYTES}.
+ * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
  * @example
  * resolveMergeSplitBytes(undefined); // 256 MiB, or VITEST_MERGE_SPLIT_BYTES when set
  * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
@@ -139,10 +149,10 @@ export function resolveMergeBatchSize(value, env = process.env) {
 export function resolveMergeSplitBytes(value, env = process.env) {
 	for (const candidate of [value, env[MERGE_SPLIT_BYTES_ENV]]) {
 		if (candidate === undefined || candidate === null || candidate === "") continue;
-		const n = Math.floor(Number(candidate));
-		if (!Number.isFinite(n) || n < 0) continue;
+		const n = Number(candidate);
+		if (!Number.isInteger(n) || n < 0) continue;
 		if (n === 0) return 0;
-		return Math.max(MIN_MERGE_SPLIT_BYTES, n);
+		return Math.min(MAX_MERGE_SPLIT_BYTES, Math.max(MIN_MERGE_SPLIT_BYTES, n));
 	}
 	return DEFAULT_MERGE_SPLIT_BYTES;
 }
@@ -411,74 +421,71 @@ async function writeReducedBlobs({
 	// module graphs whole.
 	const envModules = environmentModules.toJSON();
 	const covSizes = new Map();
-	let coverageBytes = 0;
 	if (coverageMap) {
 		for (const file of coverageMap.files()) {
-			const size = flatted.stringify(coverageMap.fileCoverageFor(file).toJSON()).length;
-			covSizes.set(file, size);
-			coverageBytes += size;
+			covSizes.set(file, flatted.stringify(coverageMap.fileCoverageFor(file).toJSON()).length);
 		}
 	}
 	const fileSizes = files.map((file) => flatted.stringify(file).length);
-	const filesBytes = fileSizes.reduce((a, b) => a + b, 0);
 	const errorSizes = errors.map((error) => flatted.stringify(error).length);
-	const errorsBytes = errorSizes.reduce((a, b) => a + b, 0);
 	const envModulesBytes = flatted.stringify(envModules).length;
 
-	// How many blobs the content needs; the coverage packing below may need more.
-	let count = Math.max(1, Math.ceil((coverageBytes + filesBytes + errorsBytes + envModulesBytes) / packTarget));
-
-	// Room each blob leaves for what rides along with its coverage: an equal
-	// share of the test files and errors, and output 0 carries the module
-	// graphs whole.
-	const riderShare = Math.ceil((filesBytes + errorsBytes) / count);
-	const budget = (i) => packTarget - riderShare - (i === 0 ? envModulesBytes : 0);
-
-	// Pack the source files into blobs of at most the budget, biggest first. A
-	// single file heavier than the budget still gets a blob of its own:
-	// coverage can't be split below a source file.
+	// Pack every part into a blob of at most the pack target, biggest first,
+	// each part into the fullest blob it still fits. A part heavier than the
+	// pack target gets a blob of its own, and nothing else is packed onto it —
+	// so a blob only weighs more than the cap when one part alone does. The
+	// module graph is one part: its ids reference one shared id table, so it
+	// can't be split below the graph.
+	/** @type {{ coverage: string[], files: unknown[], errors: unknown[], bytes: number }[]} */
 	const bins = [];
-	for (const file of [...covSizes.keys()].sort((a, b) => covSizes.get(b) - covSizes.get(a))) {
-		let bin = bins[bins.length - 1];
-		if (!bin || bin.bytes + covSizes.get(file) > budget(bins.length - 1)) {
-			bin = { files: [], bytes: 0 };
-			bins.push(bin);
+	/** @param {number} size @param {(bin: (typeof bins)[number]) => void} drop */
+	const place = (size, drop) => {
+		let best = null;
+		for (const bin of bins) {
+			if (bin.bytes + size > packTarget) continue;
+			if (!best || bin.bytes > best.bytes) best = bin;
 		}
-		bin.files.push(file);
-		bin.bytes += covSizes.get(file);
-	}
-	count = Math.max(count, bins.length);
-
-	// Hand every test file and error to the blob with the most room left, so
-	// no blob's riders push it over the budget.
-	const spare = bins.map((bin, i) => budget(i) - bin.bytes);
-	for (let i = bins.length; i < count; i++) spare.push(budget(i));
-	const outFiles = Array.from({ length: count }, () => []);
-	const outErrors = Array.from({ length: count }, () => []);
-	const assign = (/** @type {unknown[]} */ entries, /** @type {number[]} */ sizes, /** @type {unknown[][]} */ targets) => {
-		for (const [index, entry] of entries.entries()) {
-			let best = 0;
-			for (let i = 1; i < spare.length; i++) if (spare[i] > spare[best]) best = i;
-			targets[best].push(entry);
-			spare[best] -= sizes[index];
+		if (!best) {
+			best = { coverage: [], files: [], errors: [], bytes: 0 };
+			bins.push(best);
 		}
+		drop(best);
+		best.bytes += size;
 	};
-	assign(files, fileSizes, outFiles);
-	assign(errors, errorSizes, outErrors);
+	/** @typedef {{ size: number, coverageFile?: string, testFile?: unknown, error?: unknown, graphs?: boolean }} MergePart */
+	/** @type {MergePart[]} */
+	const parts = [
+		...[...covSizes.keys()].map((file) => ({ size: /** @type {number} */ (covSizes.get(file)), coverageFile: file })),
+		...files.map((file, i) => ({ size: fileSizes[i], testFile: file })),
+		...errors.map((error, i) => ({ size: errorSizes[i], error })),
+		{ size: envModulesBytes, graphs: true }
+	].sort((a, b) => b.size - a.size);
+	let graphBin = null;
+	for (const part of parts) {
+		place(part.size, (bin) => {
+			if (part.coverageFile) bin.coverage.push(part.coverageFile);
+			else if (part.testFile) bin.files.push(part.testFile);
+			else if (part.error) bin.errors.push(part.error);
+			else graphBin = bin;
+		});
+	}
 
 	const outputs = [];
+	const count = Math.max(1, bins.length);
 	for (let i = 0; i < count; i++) {
-		const bin = bins[i];
+		const bin = bins[i] ?? { coverage: [], files: [], errors: [], bytes: 0 };
 		const coverage =
-			coverageMap && bin ? Object.fromEntries(bin.files.map((file) => [file, coverageMap.fileCoverageFor(file).toJSON()])) : undefined;
+			coverageMap && bin.coverage.length > 0
+				? Object.fromEntries(bin.coverage.map((file) => [file, coverageMap.fileCoverageFor(file).toJSON()]))
+				: undefined;
 		const blobPath = count === 1 || i === 0 ? output : path.join(path.dirname(output), `${path.basename(output, ".blob")}-${i + 1}.blob`);
 		const content = flatted.stringify([
 			expectedVersion,
-			outFiles[i],
-			outErrors[i],
+			bin.files,
+			bin.errors,
 			coverage,
 			i === 0 ? executionTime : 0,
-			i === 0 ? envModules : {}
+			bin === graphBin ? envModules : {}
 		]);
 		await fs.writeFile(blobPath, content, "utf-8");
 		outputs.push(blobPath);
@@ -499,7 +506,8 @@ async function writeReducedBlobs({
  * the heap (#228), so a union too big for one string is spread over several
  * blobs instead — coverage partitioned by source file (istanbul merging is per
  * source file, so the union over the outputs is the same map), and the test
- * files, errors, module graphs and execution time spread over them.
+ * files, errors and the module graph (whole, on one blob) placed on the blobs
+ * with room for them; execution time stays on the first blob.
  *
  * @param {Object} opts
  * @param {string[]} opts.inputs - Blob files to merge.
@@ -601,12 +609,23 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
 			const last = /** @type {string} */ (stdout.trim().split("\n").pop());
 			let message;
 			let outputs;
+			let result = false;
 			try {
 				const parsed = JSON.parse(last);
 				message = parsed.message ?? "";
-				if (Array.isArray(parsed.outputs)) outputs = parsed.outputs;
+				if (Array.isArray(parsed.outputs) && parsed.outputs.length > 0) {
+					outputs = parsed.outputs;
+					result = true;
+				}
 			} catch {
 				message = stderr.trim().split("\n").slice(-5).join("\n");
+			}
+			// Exit 0 without a result means the helper produced nothing this
+			// runner can trust: falling back to the expected output would
+			// silently drop every extra split blob it should have written.
+			if ((code ?? 1) === 0 && !result) {
+				resolve({ code: 1, message: message || "merge helper exited with code 0 without writing a result" });
+				return;
 			}
 			resolve({ code: code ?? 1, message, outputs });
 		});
@@ -703,7 +722,9 @@ export async function reduceBlobsInBatches(opts) {
 						message: message || `merge helper exited with code ${code}`
 					};
 				}
-				outputs.push(...(batchOutputs?.length ? batchOutputs : [output]));
+				// A zero exit always comes with the blobs the helper wrote:
+				// runReduceHelper reports a zero exit without a result as a failure.
+				outputs.push(.../** @type {string[]} */ (batchOutputs));
 			}
 			merged += group.length;
 			progress(`🧩 Merge round ${round}: batch ${index + 1}/${groups.length} done (${merged}/${current.length} blobs)`);

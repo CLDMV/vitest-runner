@@ -33,6 +33,7 @@ import { check, merge } from "../index.mjs";
  * @property {string|undefined} paths - `--index-paths <table|full>`.
  * @property {number|undefined} batch - `--batch <n>`.
  * @property {number|undefined} heap - `--heap <mb>`.
+ * @property {number|undefined} split - `--split <bytes>`; serialized bytes a merged coverage blob may weigh.
  * @property {string|undefined} config - `--config <path>`.
  * @property {boolean} json - `--json`.
  * @property {boolean} help - `--help` / `-h`.
@@ -84,6 +85,7 @@ export function parseMergeArguments(argv) {
 		paths: undefined,
 		batch: undefined,
 		heap: undefined,
+		split: undefined,
 		config: undefined,
 		json: false,
 		help: false,
@@ -105,6 +107,7 @@ export function parseMergeArguments(argv) {
 		else if (flag === "--index-paths") out.paths = required(flag, value());
 		else if (flag === "--batch") out.batch = integer(flag, value());
 		else if (flag === "--heap") out.heap = integer(flag, value());
+		else if (flag === "--split") out.split = integer(flag, value());
 		else if (flag === "--config") out.config = required(flag, value());
 		else if (arg === "--json") out.json = true;
 		else if (arg === "--help" || arg === "-h") out.help = true;
@@ -143,6 +146,8 @@ ${chalk.bold("OPTIONS:")}
   --index-paths <table|full>
   --batch <n>              Merge batch size (default: 50 or VITEST_MERGE_BATCH_SIZE; 0 = one merge)
   --heap <mb>              Heap limit for the merge processes (default: VITEST_MERGE_HEAP_MB, else VITEST_HEAP_MB)
+  --split <bytes>          Serialized bytes a merged coverage blob may weigh (default: 268435456 or
+                           VITEST_MERGE_SPLIT_BYTES; 0 = never split)
   --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable
   --json                   Print a JSON report instead
@@ -189,6 +194,7 @@ export async function runMergeCommand(argv) {
 				: false,
 			...(parsed.batch !== undefined && { batch: parsed.batch }),
 			...(parsed.heap !== undefined && parsed.heap > 0 && { heap: parsed.heap }),
+			...(parsed.split !== undefined && { split: parsed.split }),
 			...(parsed.config !== undefined && { config: parsed.config }),
 			args: parsed.args,
 			conditions: parsed.conditions,

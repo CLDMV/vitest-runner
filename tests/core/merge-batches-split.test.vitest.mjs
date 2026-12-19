@@ -24,8 +24,8 @@
  * `splitBytes` by spreading the merged content over several blobs, and the
  * final `vitest --mergeReports` runs over that set.
  *
- * The big test here synthesizes ~600 MB of coverage across 100 blobs — past
- * the string limit, but with each 50-blob round still under it, so the failure
+ * The big test here synthesizes ~590 MB of coverage across 20 blobs — past
+ * the string limit, but with each 10-blob round still under it, so the failure
  * lands exactly where the incident did: the final round's single
  * serialization. The small tests pin the split behavior end to end against the
  * real fixture blobs and the real `vitest --mergeReports`.
@@ -37,7 +37,13 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolveBin, run, runMergeReports, stripAnsi } from "@cldmv/vitest-runner";
-import { assertBlobShape, findVitestPackage, reduceBlobsInBatches, resolveMergeSplitBytes } from "../../src/core/merge-batches.mjs";
+import {
+	MAX_MERGE_SPLIT_BYTES,
+	assertBlobShape,
+	findVitestPackage,
+	reduceBlobsInBatches,
+	resolveMergeSplitBytes
+} from "../../src/core/merge-batches.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, "../..");
@@ -48,10 +54,11 @@ const vitestBin = resolveBin(PKG_ROOT, "vitest", "vitest");
 const vitestPkg = findVitestPackage(vitestBin);
 const flatted = createRequire(path.join(PKG_ROOT, "package.json"))("flatted");
 
-// ~600 MB of coverage in total: past V8's ~512M-character string limit, while
-// each 50-blob round (~300 MB) stays under it — the incident's exact shape.
-const BLOBS = 100;
-const STATEMENTS = 44_000;
+// ~590 MB of coverage in total: past V8's ~512M-character string limit, while
+// each 10-blob round (~295 MB) stays under it — the incident's exact shape,
+// at the smallest union that still is past the limit.
+const BLOBS = 20;
+const STATEMENTS = 240_000;
 /** Serialized size of one synthetic blob's coverage, measured, not assumed. */
 let blobBytes = 0;
 
@@ -148,11 +155,11 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 		const result = await reduceBlobsInBatches({
 			blobFiles,
 			scratchDir: path.join(WORK, "big", "scratch"),
-			batchSize: 50,
+			batchSize: 10,
 			vitestDir: vitestPkg.dir,
 			vitestVersion: vitestPkg.version,
 			cwd: PKG_ROOT,
-			maxOldSpaceMb: 12_288
+			maxOldSpaceMb: 8192
 		});
 
 		// Before the fix this died with `Invalid string length` in the final
@@ -204,6 +211,129 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 		expect(seenErrors.map((e) => e.message).sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `error ${b}`).sort());
 		expect(seenModules.sort()).toEqual(Array.from({ length: BLOBS }, (_, b) => `/mod/${b}`).sort());
 	}, 900_000);
+});
+
+describe("reduceBlobsInBatches — every blob under the cap when no part alone is", () => {
+	it("a large module graph and a large source file don't share a blob over the cap", async () => {
+		const splitBytes = 1024 * 1024;
+		// A module graph whose serialized form alone weighs about as much as a
+		// whole source file's coverage...
+		const idTable = Array.from({ length: 5_000 }, (_, i) => `/mod/${"x".repeat(100)}/${String(i).padStart(5, "0")}`);
+		const graph = { p: { environments: { ssr: { idTable, modules: idTable.map((_, i) => [i, i, i, []]) } }, external: [] } };
+		const graphBytes = flatted.stringify(graph).length;
+		// ...and a source file whose coverage weighs about as much: together
+		// past the cap, though each part alone is under it.
+		const big = syntheticFileCoverage("/synth/big.mjs", 5_000);
+		const bigBytes = flatted.stringify({ "/synth/big.mjs": big }).length;
+		const small = syntheticFileCoverage("/synth/small.mjs", 200);
+		expect(graphBytes + bigBytes).toBeGreaterThan(splitBytes);
+
+		const dir = path.join(WORK, "graph-and-file", "blobs");
+		await fs.mkdir(dir, { recursive: true });
+		const make = (name, coverage, modules) =>
+			fs.writeFile(path.join(dir, name), flatted.stringify([vitestPkg.version, [], [], coverage, 0, modules]));
+		await make("0-graph.blob", undefined, graph);
+		await make("1-big.blob", { "/synth/big.mjs": big }, {});
+		await make("2-small.blob", { "/synth/small.mjs": small }, {});
+		const blobFiles = (await fs.readdir(dir)).sort().map((n) => path.join(dir, n));
+
+		const result = await reduceBlobsInBatches({
+			blobFiles,
+			scratchDir: path.join(WORK, "graph-and-file", "scratch"),
+			// Below the blob count, so the blobs are actually reduced.
+			batchSize: 2,
+			splitBytes,
+			vitestDir: vitestPkg.dir,
+			vitestVersion: vitestPkg.version,
+			cwd: PKG_ROOT,
+			maxOldSpaceMb: 2048
+		});
+		expect(result.ok).toBe(true);
+		const outDir = /** @type {string} */ (result.dir);
+		const outputs = (await fs.readdir(outDir)).sort().map((n) => path.join(outDir, n));
+		// Blob 0 used to carry the module graph whole and the largest source
+		// file with it — over the cap with no single part over it.
+		for (const file of outputs) expect((await fs.stat(file)).size).toBeLessThanOrEqual(splitBytes);
+
+		// The union over the outputs is the union over the inputs: both source
+		// files with their own statements, and the graph whole on one blob.
+		const seen = new Map();
+		let seenModuleIds = 0;
+		for (const file of outputs) {
+			const blob = flatted.parse(await fs.readFile(file, "utf-8"));
+			assertBlobShape(blob, vitestPkg.version, file);
+			for (const [source, fc] of Object.entries(/** @type {Record<string, any>} */ (blob[3] ?? {}))) {
+				expect(seen.has(source)).toBe(false);
+				seen.set(source, fc);
+			}
+			for (const project of Object.values(/** @type {Record<string, any>} */ (blob[5]))) {
+				for (const g of Object.values(project.environments)) seenModuleIds += g.idTable.length;
+			}
+		}
+		expect([...seen.keys()].sort()).toEqual(["/synth/big.mjs", "/synth/small.mjs"]);
+		expect(seen.get("/synth/big.mjs").statementMap).toHaveLength(5_000);
+		expect(Object.values(seen.get("/synth/big.mjs").s).reduce((/** @type {number} */ a, /** @type {number} */ v) => a + v, 0)).toBe(
+			expectedHits(5_000)
+		);
+		expect(seenModuleIds).toBe(5_000);
+	}, 60_000);
+
+	it("parts under the cap pack several to a blob, every blob under the cap", async () => {
+		const splitBytes = 512 * 1024;
+		const blobFiles = await makeSyntheticBlobs(path.join(WORK, "packed", "blobs"), 6, 1_000);
+		// Every part is well under the cap, and the union of all six is past
+		// the pack target, so the split must pack parts together — not give
+		// each one a blob of its own.
+		expect(blobBytes).toBeLessThan(splitBytes / 2);
+
+		const result = await reduceBlobsInBatches({
+			blobFiles,
+			scratchDir: path.join(WORK, "packed", "scratch"),
+			// Below the blob count, so the blobs are actually reduced.
+			batchSize: 5,
+			splitBytes,
+			vitestDir: vitestPkg.dir,
+			vitestVersion: vitestPkg.version,
+			cwd: PKG_ROOT,
+			maxOldSpaceMb: 2048
+		});
+		expect(result.ok).toBe(true);
+		const outDir = /** @type {string} */ (result.dir);
+		const outputs = (await fs.readdir(outDir)).sort().map((n) => path.join(outDir, n));
+		expect(outputs).toHaveLength(result.count);
+		expect(result.count).toBeGreaterThanOrEqual(2);
+		expect(result.count).toBeLessThan(6);
+		for (const file of outputs) expect((await fs.stat(file)).size).toBeLessThanOrEqual(splitBytes);
+
+		// The union over the outputs is the union over the inputs.
+		const seen = new Map();
+		const seenFiles = [];
+		const seenErrors = [];
+		const seenModules = [];
+		for (const file of outputs) {
+			const blob = flatted.parse(await fs.readFile(file, "utf-8"));
+			assertBlobShape(blob, vitestPkg.version, file);
+			for (const [source, fc] of Object.entries(/** @type {Record<string, any>} */ (blob[3] ?? {}))) {
+				expect(seen.has(source)).toBe(false);
+				seen.set(source, fc);
+			}
+			seenFiles.push(...blob[1]);
+			seenErrors.push(...blob[2]);
+			for (const project of Object.values(/** @type {Record<string, any>} */ (blob[5]))) {
+				for (const graph of Object.values(project.environments)) for (const id of graph.idTable) seenModules.push(id);
+			}
+		}
+		expect(seen.size).toBe(6);
+		for (let b = 0; b < 6; b++) {
+			const fc = seen.get(`/synth/f${b}.mjs`);
+			expect(fc).toBeDefined();
+			expect(Object.values(fc.s).reduce((/** @type {number} */ a, /** @type {number} */ v) => a + v, 0)).toBe(expectedHits(1_000));
+			expect(fc.statementMap).toHaveLength(1_000);
+		}
+		expect(seenFiles.map((f) => f.filepath).sort()).toEqual(Array.from({ length: 6 }, (_, b) => `/test/t${b}.test.vitest.mjs`).sort());
+		expect(seenErrors.map((e) => e.message).sort()).toEqual(Array.from({ length: 6 }, (_, b) => `error ${b}`).sort());
+		expect(seenModules.sort()).toEqual(Array.from({ length: 6 }, (_, b) => `/mod/${b}`).sort());
+	}, 60_000);
 });
 
 describe("runMergeReports — partitioned blobs merge to the same report", () => {
@@ -307,5 +437,14 @@ describe("resolveMergeSplitBytes", () => {
 		expect(resolveMergeSplitBytes(0, {})).toBe(0);
 		expect(resolveMergeSplitBytes(100, {})).toBe(4096);
 		expect(resolveMergeSplitBytes("abc", {})).toBe(256 * 1024 * 1024);
+	});
+	it("clamps a cap past the V8 string limit down to MAX_MERGE_SPLIT_BYTES", () => {
+		expect(resolveMergeSplitBytes(600_000_000, {})).toBe(MAX_MERGE_SPLIT_BYTES);
+		expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "600000000" })).toBe(MAX_MERGE_SPLIT_BYTES);
+		expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "1e9" })).toBe(MAX_MERGE_SPLIT_BYTES);
+	});
+	it("ignores a non-integer value instead of flooring it", () => {
+		expect(resolveMergeSplitBytes(4096.9, {})).toBe(256 * 1024 * 1024);
+		expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "5000000.5" })).toBe(256 * 1024 * 1024);
 	});
 });
