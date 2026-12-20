@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/core/coverage-index.d.mts
+ *	@Date: 2026-11-25T02:46:52-08:00 (1795603612)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-19T18:01:13-08:00 (1797732073)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * Throws when `granularity` or `paths` isn't a valid value (see {@link COVERAGE_INDEX_GRANULARITIES}, {@link COVERAGE_INDEX_PATHS}).
  * @param {unknown} granularity
  * @param {unknown} paths

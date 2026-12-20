@@ -1,7 +1,7 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: src/utils/ansi.mjs
+ *	@Filename: types/src/utils/ansi.d.mts
  *	@Date: 2026-02-24T22:33:55-08:00 (1772001235)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
@@ -12,6 +12,7 @@
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
  */
+
 /**
  * @fileoverview ANSI escape-code helpers.
  * @module vitest-runner/src/utils/ansi
