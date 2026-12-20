@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /src/core/shard.mjs
+ *	@Filename: src/core/shard.mjs
  *	@Date: 2026-12-13T12:00:00-08:00 (1797192000)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-13T12:00:00-08:00 (1797192000)
+ *	@Last modified time: 2026-12-19T18:01:18-08:00 (1797732078)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /tests/fixtures/signal-exit/signal-self.mjs
+ *	@Filename: tests/fixtures/signal-exit/signal-self.mjs
  *	@Date: 2026-02-26T06:30:55-08:00 (1772116255)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-10-02T15:35:34-07:00 (1790980534)
+ *	@Last modified time: 2026-12-19T18:01:39-08:00 (1797732099)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

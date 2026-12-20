@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /tests/fixtures/basename-collision/tests/contract.test.vitest.mjs
+ *	@Filename: tests/fixtures/basename-collision/tests/contract.test.vitest.mjs
  *	@Date: 2026-09-27T01:22:08-07:00 (1790497328)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-10-02T15:35:30-07:00 (1790980530)
+ *	@Last modified time: 2026-12-19T18:01:31-08:00 (1797732091)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

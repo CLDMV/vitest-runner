@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /.configs/eslint.config.mjs
+ *	@Filename: .configs/eslint.config.mjs
  *	@Date: 2026-06-18T08:20:39-07:00 (1781796039)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T19:39:16-08:00 (1795664356)
+ *	@Last modified time: 2026-12-19T18:00:41-08:00 (1797732041)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

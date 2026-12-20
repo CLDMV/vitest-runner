@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /src/core/coverage-index.mjs
+ *	@Filename: src/core/coverage-index.mjs
  *	@Date: 2026-11-25T02:46:52-08:00 (1795603612)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T12:16:03-08:00 (1795637763)
+ *	@Last modified time: 2026-12-19T18:01:13-08:00 (1797732073)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
