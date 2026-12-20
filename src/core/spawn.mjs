@@ -452,7 +452,7 @@ export async function runMergeReports(blobsDir, opts) {
 			log(
 				`❌ Coverage batch merge failed: ${reduced.message}\n` +
 					"   Give the merge more heap (mergeMaxOldSpaceMb / VITEST_MERGE_HEAP_MB), use a smaller batch\n" +
-					"   (mergeBatchSize / VITEST_MERGE_BATCH_SIZE), or write smaller merged blobs (merge.split / VITEST_MERGE_SPLIT)."
+					"   (merge.batch / VITEST_MERGE_BATCH_SIZE), or write smaller merged blobs (merge.split / VITEST_MERGE_SPLIT)."
 			);
 			return withNotes({ exitCode: 1, output: "" });
 		}
