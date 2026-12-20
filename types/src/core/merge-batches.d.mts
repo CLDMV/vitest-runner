@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:17-08:00 (1797732077)
+ *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -28,28 +28,30 @@
  */
 export function resolveMergeBatchSize(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
 /**
- * Resolve the split cap from the option, then the env var, then the default.
+ * Resolve the split cap from the option (`merge.split` / `runMergeReports`'s
+ * `split`), then the env var, then the default.
  *
  * `0` turns splitting off: every merged blob is written as one, however big,
  * which is what the runner did before #228. Other values are raised to
- * {@link MIN_MERGE_SPLIT_BYTES} and lowered to {@link MAX_MERGE_SPLIT_BYTES}, so a
+ * {@link MIN_MERGE_SPLIT} and lowered to {@link MAX_MERGE_SPLIT}, so a
  * cap can't bring back V8's max string length (#228). Non-integer and
  * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
  * would read as `0` — splitting off). Every ignored candidate is reported on
- * stderr as it is skipped, naming its source (the `mergeSplitBytes` option —
- * `--merge-split-bytes` / `merge --split` — or the environment variable), and
+ * stderr as it is skipped, naming its source (the merge split option —
+ * `merge.split` / `--merge-split` / `merge --split` — or the environment
+ * variable), and
  * when nothing valid is left the default is reported too, so a typo can't
  * quietly un-cap the merge.
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
- * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT_BYTES} and {@link MAX_MERGE_SPLIT_BYTES}.
+ * @returns {number} `0` (splitting off) or an integer between {@link MIN_MERGE_SPLIT} and {@link MAX_MERGE_SPLIT}.
  * @example
- * resolveMergeSplitBytes(undefined); // 268435456 characters, or VITEST_MERGE_SPLIT_BYTES when set
- * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
+ * resolveMergeSplit(undefined); // 268435456 characters, or VITEST_MERGE_SPLIT when set
+ * resolveMergeSplit(0);         // 0 → every merged blob is one blob
  */
-export function resolveMergeSplitBytes(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
+export function resolveMergeSplit(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
 /**
  * Find the installed vitest package (directory + version) that owns `vitestBin`.
  *
@@ -132,12 +134,12 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * @param {string} opts.expectedVersion - Installed vitest version; every input must match.
  * @param {{ parse: Function, stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {{ createCoverageMap: Function } | null} opts.libCoverage - `@vitest/istanbul-lib-coverage` (see loadBlobLibraries); `null` refuses blobs that carry coverage.
- * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
+ * @param {number} [opts.split=DEFAULT_MERGE_SPLIT] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
  * @returns {Promise<{ outputs: string[] }>} The blob files written.
  * @throws {UnsupportedBlobError} When an input doesn't have the expected layout.
  * @throws {MissingLibCoverageError} When an input carries coverage and `libCoverage` is `null`.
  */
-export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, splitBytes }: {
+export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, split }: {
     inputs: string[];
     output: string;
     expectedVersion: string;
@@ -148,7 +150,7 @@ export function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libC
     libCoverage: {
         createCoverageMap: Function;
     } | null;
-    splitBytes?: number;
+    split?: number;
 }): Promise<{
     outputs: string[];
 }>;
@@ -170,7 +172,7 @@ export function chunk<T>(items: T[], size: number): T[][];
  * leave the final `vitest --mergeReports` parsing up to `batchSize`
  * whole-include-set coverage maps at once, which is what runs a large suite
  * out of memory. The last round takes every blob that's left and its helper
- * spreads the union over as many blobs as the `splitBytes` cap requires
+ * spreads the union over as many blobs as the `split` cap requires
  * (#228), so the loop always ends: in one blob when the union fits one
  * string, in a set of bounded blobs when it doesn't.
  *
@@ -182,7 +184,7 @@ export function chunk<T>(items: T[], size: number): T[][];
  * @param {string[]} opts.blobFiles - Absolute paths of the input blobs.
  * @param {string} opts.scratchDir - Empty directory this function may write into.
  * @param {number} opts.batchSize - Blobs per reduction (≥ 2).
- * @param {number} [opts.splitBytes=DEFAULT_MERGE_SPLIT_BYTES] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
+ * @param {number} [opts.split=DEFAULT_MERGE_SPLIT] - Serialized characters (UTF-16 code units) a merged blob may weigh (`0` never splits).
  * @param {string} opts.vitestDir - Installed vitest package directory.
  * @param {string} opts.vitestVersion - Installed vitest version.
  * @param {string} opts.cwd
@@ -200,7 +202,7 @@ export function reduceBlobsInBatches(opts: {
     blobFiles: string[];
     scratchDir: string;
     batchSize: number;
-    splitBytes?: number;
+    split?: number;
     vitestDir: string;
     vitestVersion: string;
     cwd: string;
@@ -229,22 +231,22 @@ export const MERGE_BATCH_SIZE_ENV: "VITEST_MERGE_BATCH_SIZE";
  * longer than ~512M characters (#228), so a union that doesn't fit under this
  * cap is spread over several blobs instead of written as one.
  */
-export const DEFAULT_MERGE_SPLIT_BYTES: number;
+export const DEFAULT_MERGE_SPLIT: number;
 /**
- * Floor for {@link resolveMergeSplitBytes}, so a typo can't shatter every merge
+ * Floor for {@link resolveMergeSplit}, so a typo can't shatter every merge
  * into thousands of hairline blobs.
  */
-export const MIN_MERGE_SPLIT_BYTES: 4096;
+export const MIN_MERGE_SPLIT: 4096;
 /**
- * Ceiling for {@link resolveMergeSplitBytes}. A blob is one `flatted` string and
+ * Ceiling for {@link resolveMergeSplit}. A blob is one `flatted` string and
  * V8 refuses strings longer than ~512M characters whatever the heap (#228), so a
  * cap near or past that limit would bring the failure back: every value above
  * this is lowered to it. Like the cap itself, this counts characters (UTF-16
  * code units) of the serialized JSON, not bytes.
  */
-export const MAX_MERGE_SPLIT_BYTES: number;
+export const MAX_MERGE_SPLIT: number;
 /** Env var that overrides the default split cap (an explicit option wins). */
-export const MERGE_SPLIT_BYTES_ENV: "VITEST_MERGE_SPLIT_BYTES";
+export const MERGE_SPLIT_ENV: "VITEST_MERGE_SPLIT";
 /** Vitest majors whose blob layout the reducer was verified against. */
 export const SUPPORTED_VITEST_MAJORS: readonly number[];
 /** Exit code the helper uses when a blob doesn't have the expected layout. */

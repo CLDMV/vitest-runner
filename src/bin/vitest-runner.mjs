@@ -8,7 +8,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:04-08:00 (1797732064)
+ *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -119,8 +119,12 @@ try {
 		...(args.blobsDir !== undefined && { blobsDir: args.blobsDir }),
 		...(args.workers !== undefined && { workers: args.workers }),
 		...(args.mergeHeapMb > 0 && { mergeMaxOldSpaceMb: args.mergeHeapMb }),
-		...(args.mergeBatchSize !== undefined && !Number.isNaN(args.mergeBatchSize) && { mergeBatchSize: args.mergeBatchSize }),
-		...(args.mergeSplitBytes !== undefined && !Number.isNaN(args.mergeSplitBytes) && { mergeSplitBytes: args.mergeSplitBytes }),
+		// The CLI flags feed run()'s nested merge options — not the deprecated
+		// mergeBatchSize alias, so the CLI never triggers its deprecation warning.
+		merge: {
+			...(args.mergeBatchSize !== undefined && !Number.isNaN(args.mergeBatchSize) && { batch: args.mergeBatchSize }),
+			...(args.mergeSplit !== undefined && !Number.isNaN(args.mergeSplit) && { split: args.mergeSplit })
+		},
 		...(Number.isFinite(args.fileTimeout) && args.fileTimeout >= 0 && { fileTimeoutMs: args.fileTimeout * 1000 }),
 		...(Number.isFinite(args.fileIdleTimeout) && args.fileIdleTimeout >= 0 && { fileIdleTimeoutMs: args.fileIdleTimeout * 1000 }),
 		...(args.soloPatterns.length > 0 && { earlyRunPatterns: args.soloPatterns }),

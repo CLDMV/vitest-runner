@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:18-08:00 (1797732078)
+ *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -40,7 +40,7 @@ import {
 	isSupportedVitestVersion,
 	reduceBlobsInBatches,
 	resolveMergeBatchSize,
-	resolveMergeSplitBytes,
+	resolveMergeSplit,
 	SUPPORTED_VITEST_MAJORS
 } from "./merge-batches.mjs";
 
@@ -336,10 +336,12 @@ export function runVitestDirect(opts) {
  * parses each source file's coverage once (a non-final round that makes no
  * progress returns its own set, where a source file's coverage can appear in
  * several blobs; the final merge unions them again, so the report is the same).
- * Every merged blob is capped at
- * `splitBytes` (characters, UTF-16 code units of the serialized JSON): a batch
+ * Every blob the reduction merges is capped at
+ * `split` (characters, UTF-16 code units of the serialized JSON): a batch
  * whose union doesn't fit one string is spread over several blobs, so the merge
- * can't die on V8's max string length (#228). At or
+ * can't die on V8's max string length (#228). (A non-final round copies a
+ * leftover single input through unchanged, so a blob vitest wrote over the cap
+ * can pass through it; the final merge unions the set again.) At or
  * below `batchSize` nothing changes. The reduction's files live under
  * `scratchDir` and are removed on every exit path. If the installed vitest or
  * the blobs don't have the supported layout, the run falls back to merging all
@@ -352,9 +354,9 @@ export function runVitestDirect(opts) {
  * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, splitBytes?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, split?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
- *   `splitBytes` defaults to `VITEST_MERGE_SPLIT_BYTES` or 268435456 characters (`0` = never split); see core/merge-batches.mjs.
+ *   `split` defaults to `VITEST_MERGE_SPLIT` or 268435456 characters (`0` = never split); see core/merge-batches.mjs.
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
  * @example
@@ -366,7 +368,7 @@ export function runVitestDirect(opts) {
 export async function runMergeReports(blobsDir, opts) {
 	const { cwd, vitestBin, maxOldSpaceMb, nodeEnv = "development", quietOutput = false } = opts;
 	const batchSize = resolveMergeBatchSize(opts.batchSize);
-	const splitBytes = resolveMergeSplitBytes(opts.splitBytes);
+	const split = resolveMergeSplit(opts.split);
 
 	let notes = "";
 	/** @param {string} msg */
@@ -428,7 +430,7 @@ export async function runMergeReports(blobsDir, opts) {
 			blobFiles,
 			scratchDir,
 			batchSize,
-			splitBytes,
+			split,
 			vitestDir: vitestPkg.dir,
 			vitestVersion: vitestPkg.version,
 			cwd,
@@ -450,7 +452,7 @@ export async function runMergeReports(blobsDir, opts) {
 			log(
 				`❌ Coverage batch merge failed: ${reduced.message}\n` +
 					"   Give the merge more heap (mergeMaxOldSpaceMb / VITEST_MERGE_HEAP_MB), use a smaller batch\n" +
-					"   (mergeBatchSize / VITEST_MERGE_BATCH_SIZE), or write smaller merged blobs (mergeSplitBytes / VITEST_MERGE_SPLIT_BYTES)."
+					"   (mergeBatchSize / VITEST_MERGE_BATCH_SIZE), or write smaller merged blobs (merge.split / VITEST_MERGE_SPLIT)."
 			);
 			return withNotes({ exitCode: 1, output: "" });
 		}

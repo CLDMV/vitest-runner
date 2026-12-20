@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T23:21:33-08:00 (1797751293)
+ *	@Last modified time: 2026-12-20T00:36:46-08:00 (1797755806)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -21,7 +21,7 @@
  * a suite whose whole union of coverage doesn't fit in one string (V8 refuses
  * strings longer than ~512M characters, whatever the heap) failed the merge
  * with `Invalid string length`. The reducer now caps every blob it writes at
- * `splitBytes` by spreading the merged content over several blobs, and the
+ * `split` by spreading the merged content over several blobs, and the
  * final `vitest --mergeReports` runs over that set.
  *
  * The big test here synthesizes ~590 MB of coverage across 20 blobs — past
@@ -41,13 +41,13 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolveBin, run, runMergeReports, stripAnsi } from "@cldmv/vitest-runner";
 import {
-	MAX_MERGE_SPLIT_BYTES,
+	MAX_MERGE_SPLIT,
 	assertBlobShape,
 	findVitestPackage,
 	loadBlobLibraries,
 	reduceBlobFiles,
 	reduceBlobsInBatches,
-	resolveMergeSplitBytes
+	resolveMergeSplit
 } from "../../src/core/merge-batches.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -144,7 +144,7 @@ async function writeBlob(dir, name, { files = [], errors = [], coverage, modules
  * @returns {Promise<unknown[]>} the parsed 6-field blob
  */
 async function unsplitMerge(inputs, output) {
-	const { outputs } = await reduceBlobFiles({ inputs, output, expectedVersion: vitestPkg.version, flatted, libCoverage, splitBytes: 0 });
+	const { outputs } = await reduceBlobFiles({ inputs, output, expectedVersion: vitestPkg.version, flatted, libCoverage, split: 0 });
 	return flatted.parse(await fs.readFile(outputs[0], "utf-8"));
 }
 
@@ -217,9 +217,9 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 		expect(outputs).toHaveLength(result.count);
 
 		// Every written blob stays within the split cap.
-		const splitBytes = resolveMergeSplitBytes(undefined, {});
+		const split = resolveMergeSplit(undefined, {});
 		for (const file of outputs) {
-			expect((await fs.stat(file)).size).toBeLessThanOrEqual(splitBytes);
+			expect((await fs.stat(file)).size).toBeLessThanOrEqual(split);
 		}
 
 		// The union over the outputs is the union over the inputs: every source
@@ -259,7 +259,7 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 
 describe("reduceBlobsInBatches — every blob under the cap when no part alone is", () => {
 	it("a large module graph and a large source file don't share a blob over the cap", async () => {
-		const splitBytes = 1024 * 1024;
+		const split = 1024 * 1024;
 		// A module graph whose serialized form alone weighs about as much as a
 		// whole source file's coverage...
 		const idTable = Array.from({ length: 5_000 }, (_, i) => `/mod/${"x".repeat(100)}/${String(i).padStart(5, "0")}`);
@@ -270,7 +270,7 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 		const big = syntheticFileCoverage("/synth/big.mjs", 5_000);
 		const bigBytes = flatted.stringify({ "/synth/big.mjs": big }).length;
 		const small = syntheticFileCoverage("/synth/small.mjs", 200);
-		expect(graphBytes + bigBytes).toBeGreaterThan(splitBytes);
+		expect(graphBytes + bigBytes).toBeGreaterThan(split);
 
 		const dir = path.join(WORK, "graph-and-file", "blobs");
 		await fs.mkdir(dir, { recursive: true });
@@ -286,7 +286,7 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 			scratchDir: path.join(WORK, "graph-and-file", "scratch"),
 			// Below the blob count, so the blobs are actually reduced.
 			batchSize: 2,
-			splitBytes,
+			split,
 			vitestDir: vitestPkg.dir,
 			vitestVersion: vitestPkg.version,
 			cwd: PKG_ROOT,
@@ -297,7 +297,7 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 		const outputs = (await fs.readdir(outDir)).sort().map((n) => path.join(outDir, n));
 		// Blob 0 used to carry the module graph whole and the largest source
 		// file with it — over the cap with no single part over it.
-		for (const file of outputs) expect((await fs.stat(file)).size).toBeLessThanOrEqual(splitBytes);
+		for (const file of outputs) expect((await fs.stat(file)).size).toBeLessThanOrEqual(split);
 
 		// The union over the outputs is the union over the inputs: both source
 		// files with their own statements, and the graph whole on one blob.
@@ -340,7 +340,7 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 		expect(sizes[1]).toBeGreaterThan(sizes[2]);
 		expect(sizes[2]).toBeGreaterThan(sizes[3]);
 		expect(sizes[1] + sizes[3]).toBeGreaterThan(sizes[0]);
-		const splitBytes = Math.ceil((sizes[0] + sizes[2]) / 0.75);
+		const split = Math.ceil((sizes[0] + sizes[2]) / 0.75);
 		const inputs = [];
 		// Smallest first, so the coverage map's insertion order (which
 		// coverageMap.files() keeps) is ascending, not the packer's order.
@@ -360,12 +360,12 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
 		expect(outputs).toHaveLength(2);
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
-			expect(content.length).toBeLessThanOrEqual(splitBytes);
+			expect(content.length).toBeLessThanOrEqual(split);
 		}
 
 		// The union over the outputs is the union over the inputs.
@@ -424,7 +424,7 @@ describe("runMergeReports — partitioned blobs merge to the same report", () =>
 			batchSize: 2,
 			// Far below the union of the fixture blobs: the reduction ends in
 			// several blobs, and the final merge runs over all of them.
-			splitBytes: 8192
+			split: 8192
 		});
 
 		expect(single.exitCode).toBe(1);
@@ -448,14 +448,14 @@ describe("runMergeReports — partitioned blobs merge to the same report", () =>
 	}, 300_000);
 });
 
-describe("reduceBlobsInBatches — splitBytes knob", () => {
+describe("reduceBlobsInBatches — split knob", () => {
 	it("0 disables splitting: one blob whatever the union weighs", async () => {
 		const blobFiles = await makeSyntheticBlobs(path.join(WORK, "nolist", "blobs"), 4, 25_000);
 		const result = await reduceBlobsInBatches({
 			blobFiles,
 			scratchDir: path.join(WORK, "nolist", "scratch"),
 			batchSize: 2,
-			splitBytes: 0,
+			split: 0,
 			vitestDir: vitestPkg.dir,
 			vitestVersion: vitestPkg.version,
 			cwd: PKG_ROOT,
@@ -468,12 +468,12 @@ describe("reduceBlobsInBatches — splitBytes knob", () => {
 	it("a small cap spreads the union over several blobs, without merging forever", async () => {
 		const blobFiles = await makeSyntheticBlobs(path.join(WORK, "small-cap", "blobs"), 4, 25_000);
 		const lines = [];
-		const splitBytes = 512 * 1024;
+		const split = 512 * 1024;
 		const result = await reduceBlobsInBatches({
 			blobFiles,
 			scratchDir: path.join(WORK, "small-cap", "scratch"),
 			batchSize: 2,
-			splitBytes,
+			split,
 			vitestDir: vitestPkg.dir,
 			vitestVersion: vitestPkg.version,
 			cwd: PKG_ROOT,
@@ -493,7 +493,7 @@ describe("reduceBlobsInBatches — splitBytes knob", () => {
 		// each blob's coverage is far over the cap, so each must ride alone.
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
-			if (content.length > splitBytes) {
+			if (content.length > split) {
 				const blob = flatted.parse(content);
 				expect(Object.keys(/** @type {Record<string, any>} */ (blob[3] ?? {}))).toHaveLength(1);
 			}
@@ -507,7 +507,7 @@ describe("reduceBlobsInBatches — splitBytes knob", () => {
 
 describe("reduceBlobFiles — the cap's unit, its post-write check, and what rides alone", () => {
 	it("the cap counts characters: a non-ASCII path fits under it while its bytes don't", async () => {
-		const splitBytes = 4096;
+		const split = 4096;
 		const dir = path.join(WORK, "non-ascii", "blobs");
 		const source = (/** @type {number} */ i) => `/${"ü".repeat(1200)}-${i}.mjs`;
 		const inputs = [
@@ -520,27 +520,33 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
-		// Each blob carries one path: together the two parts are over the pack
-		// target, so they don't share a blob.
-		expect(outputs).toHaveLength(2);
+		// Measured with their keys, each part is over the pack target: the two
+		// coverage records don't share a blob, and the empty module-graph
+		// rider gets a small one of its own.
+		expect(outputs).toHaveLength(3);
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
 			// The cap counts characters (UTF-16 code units), not bytes…
-			expect(content.length).toBeLessThanOrEqual(splitBytes);
-			// …and the bytes really do differ here: every blob is over the cap
-			// on disk, where each ü is two UTF-8 bytes. A byte-based check
-			// would reject these blobs; the character check accepts them.
-			expect((await fs.stat(file)).size).toBeGreaterThan(splitBytes);
+			expect(content.length).toBeLessThanOrEqual(split);
+			// …and the bytes really do differ here: a coverage blob is over the
+			// cap on disk, where each ü is two UTF-8 bytes. A byte-based check
+			// would reject these blobs; the character check accepts them. (The
+			// graphs-rider blob carries no non-ASCII path, so only coverage
+			// blobs are checked on disk.)
+			const blob = /** @type {unknown[]} */ (flatted.parse(content));
+			if (Object.keys(/** @type {Record<string, any>} */ (blob[3] ?? {})).length > 0) {
+				expect((await fs.stat(file)).size).toBeGreaterThan(split);
+			}
 		}
 		const union = await unsplitMerge(outputs, path.join(WORK, "non-ascii", "union.blob"));
 		const expected = await unsplitMerge(inputs, path.join(WORK, "non-ascii", "unsplit.blob"));
 		expect(normalizeBlob(/** @type {unknown[]} */ (union))).toEqual(normalizeBlob(/** @type {unknown[]} */ (expected)));
 	});
 
-	it("re-splits a blob whose parts fit the pack target apart but serialize together over the cap", async () => {
-		const splitBytes = 128 * 1024;
+	it("long paths weigh past the pack target with their keys counted, so they don't share one blob", async () => {
+		const split = 128 * 1024;
 		const dir = path.join(WORK, "long-paths", "blobs");
 		const source = (/** @type {number} */ i) => `/${"s".repeat(13990)}-${i}.mjs`;
 		const inputs = [];
@@ -552,16 +558,18 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
-		// A part is measured as its file's coverage record alone; the object
-		// key the record rides under is weight the packer only sees once the
-		// blob is serialized. Five ~14000-character paths packed into one blob
-		// come out over the cap, so the post-serialize check re-splits them.
-		expect(outputs).toHaveLength(2);
+		// A part is measured with the key its record rides under — the key
+		// repeats the path, so five ~14000-character paths weigh past the pack
+		// target together: the packer spreads them over several blobs, each
+		// under the cap, instead of packing five of them into one blob that
+		// only shows its weight once serialized.
+		expect(outputs.length).toBeGreaterThanOrEqual(2);
+		expect(outputs.length).toBeLessThanOrEqual(5);
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
-			expect(content.length).toBeLessThanOrEqual(splitBytes);
+			expect(content.length).toBeLessThanOrEqual(split);
 		}
 		const union = await unsplitMerge(outputs, path.join(WORK, "long-paths", "union.blob"));
 		const expected = await unsplitMerge(inputs, path.join(WORK, "long-paths", "unsplit.blob"));
@@ -569,7 +577,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	});
 
 	it("a test-file record heavier than the cap ends up alone in its own blob", async () => {
-		const splitBytes = 64 * 1024;
+		const split = 64 * 1024;
 		const dir = path.join(WORK, "big-test-file", "blobs");
 		const bigRecord = { filepath: "/test/big.test.vitest.mjs", name: "x".repeat(70_000) };
 		const inputs = [
@@ -584,7 +592,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
 		// The record alone outweighs the cap: its blob is the one exception,
 		// and nothing — no coverage, no error — rides on it.
@@ -592,7 +600,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
 			const blob = /** @type {unknown[]} */ (flatted.parse(content));
-			if (content.length > splitBytes) {
+			if (content.length > split) {
 				oversize++;
 				expect(blob[1]).toHaveLength(1);
 				expect(/** @type {any} */ (blob[1])[0].name).toHaveLength(70_000);
@@ -607,7 +615,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	});
 
 	it("an error record heavier than the cap ends up alone in its own blob", async () => {
-		const splitBytes = 64 * 1024;
+		const split = 64 * 1024;
 		const dir = path.join(WORK, "big-error", "blobs");
 		const inputs = [
 			await writeBlob(dir, "0.blob", { errors: [{ message: "x".repeat(70_000) }] }),
@@ -621,13 +629,13 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
 		let oversize = 0;
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
 			const blob = /** @type {unknown[]} */ (flatted.parse(content));
-			if (content.length > splitBytes) {
+			if (content.length > split) {
 				oversize++;
 				expect(blob[2]).toHaveLength(1);
 				expect(/** @type {any} */ (blob[2])[0].message).toHaveLength(70_000);
@@ -642,10 +650,10 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	});
 
 	it("a source file's coverage heavier than the cap ends up alone in its own blob", async () => {
-		const splitBytes = 64 * 1024;
+		const split = 64 * 1024;
 		const dir = path.join(WORK, "big-coverage", "blobs");
 		const big = syntheticFileCoverage("/synth/big.mjs", 800);
-		expect(flatted.stringify(big).length).toBeGreaterThan(splitBytes);
+		expect(flatted.stringify(big).length).toBeGreaterThan(split);
 		const inputs = [
 			await writeBlob(dir, "0.blob", { coverage: { "/synth/big.mjs": big } }),
 			await writeBlob(dir, "1.blob", { coverage: { "/synth/small.mjs": syntheticFileCoverage("/synth/small.mjs", 50) } })
@@ -656,7 +664,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
 		expect(outputs).toHaveLength(2);
 		let sawBig = false;
@@ -664,7 +672,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			const content = await fs.readFile(file, "utf-8");
 			const blob = /** @type {unknown[]} */ (flatted.parse(content));
 			const coverage = /** @type {Record<string, any>} */ (blob[3] ?? {});
-			if (content.length > splitBytes) {
+			if (content.length > split) {
 				sawBig = true;
 				// Over the cap, and nothing else on the blob.
 				expect(Object.keys(coverage)).toEqual(["/synth/big.mjs"]);
@@ -679,7 +687,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	});
 
 	it("a heavy rider gets its own blob instead of pushing a coverage blob over the cap", async () => {
-		const splitBytes = 16 * 1024;
+		const split = 16 * 1024;
 		const dir = path.join(WORK, "heavy-rider", "blobs");
 		const inputs = [await writeBlob(dir, "0.blob", { errors: [{ message: "x".repeat(14_000) }] })];
 		for (let i = 0; i < 3; i++) {
@@ -692,7 +700,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted,
 			libCoverage,
-			splitBytes
+			split
 		});
 		// The error alone outweighs the pack target, so it rides in a blob of
 		// its own and every blob stays under the cap. The packed-by-budget
@@ -701,7 +709,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 		expect(outputs.length).toBeGreaterThanOrEqual(2);
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
-			expect(content.length).toBeLessThanOrEqual(splitBytes);
+			expect(content.length).toBeLessThanOrEqual(split);
 		}
 		const union = await unsplitMerge(outputs, path.join(WORK, "heavy-rider", "union.blob"));
 		const expected = await unsplitMerge(inputs, path.join(WORK, "heavy-rider", "unsplit.blob"));
@@ -709,7 +717,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	});
 
 	it("falls through to the split path when the merged content outweighs its inputs' serialized size", async () => {
-		const splitBytes = 16 * 1024;
+		const split = 16 * 1024;
 		const dir = path.join(WORK, "fast-path", "blobs");
 		// Three coverage parts riding under long source-path keys. Each input
 		// blob is small — well under the pack target, the fast path's own
@@ -723,7 +731,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			(sum, content) => sum + content.length,
 			0
 		);
-		expect(inputBytes).toBeLessThanOrEqual(splitBytes * 0.75);
+		expect(inputBytes).toBeLessThanOrEqual(split * 0.75);
 		// The inputs' serialized size is what the fast path trusts, so the row
 		// stubs the serializer instead: it escapes every `x` as its 6-character
 		// JSON escape, writing the merged content far over the cap while the
@@ -736,14 +744,14 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			expectedVersion: vitestPkg.version,
 			flatted: /** @type {any} */ (inflating),
 			libCoverage,
-			splitBytes
+			split
 		});
 		// The fast path writes exactly one blob; the split path wrote several,
 		// every one under the cap.
 		expect(outputs.length).toBeGreaterThan(1);
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
-			expect(content.length).toBeLessThanOrEqual(splitBytes);
+			expect(content.length).toBeLessThanOrEqual(split);
 		}
 		// And the data is unchanged.
 		const union = await unsplitMerge(outputs, path.join(WORK, "fast-path", "union.blob"));
@@ -752,7 +760,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	});
 });
 
-describe("resolveMergeSplitBytes", () => {
+describe("resolveMergeSplit", () => {
 	/**
 	 * Run fn with console.error captured, returning the lines it printed (an
 	 * ignored value is reported on stderr).
@@ -772,84 +780,84 @@ describe("resolveMergeSplitBytes", () => {
 		return errors;
 	};
 
-	it("defaults to DEFAULT_MERGE_SPLIT_BYTES", () => {
-		expect(resolveMergeSplitBytes(undefined, {})).toBe(256 * 1024 * 1024);
+	it("defaults to DEFAULT_MERGE_SPLIT", () => {
+		expect(resolveMergeSplit(undefined, {})).toBe(256 * 1024 * 1024);
 	});
-	it("reads VITEST_MERGE_SPLIT_BYTES, and the option wins over it", () => {
-		expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "1048576" })).toBe(1048576);
-		expect(resolveMergeSplitBytes(2_000_000, { VITEST_MERGE_SPLIT_BYTES: "1048576" })).toBe(2_000_000);
+	it("reads VITEST_MERGE_SPLIT, and the option wins over it", () => {
+		expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "1048576" })).toBe(1048576);
+		expect(resolveMergeSplit(2_000_000, { VITEST_MERGE_SPLIT: "1048576" })).toBe(2_000_000);
 	});
 	it("treats 0 as off and raises tiny values to the floor", () => {
-		expect(resolveMergeSplitBytes(0, {})).toBe(0);
-		expect(resolveMergeSplitBytes(100, {})).toBe(4096);
+		expect(resolveMergeSplit(0, {})).toBe(0);
+		expect(resolveMergeSplit(100, {})).toBe(4096);
 	});
 	it("treats an empty or whitespace value as unset, and ignores negatives", () => {
 		const errors = withErrors(() => {
-			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "" })).toBe(256 * 1024 * 1024);
-			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: " " })).toBe(256 * 1024 * 1024);
-			expect(resolveMergeSplitBytes(-5, {})).toBe(256 * 1024 * 1024);
-			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "-5" })).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "" })).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: " " })).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(-5, {})).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "-5" })).toBe(256 * 1024 * 1024);
 		});
 		// Empty and whitespace are unset, not ignored: only the negatives warn,
 		// each with its own ignore line plus the default-fallback line.
 		expect(errors).toHaveLength(4);
-		expect(errors[0]).toContain("option mergeSplitBytes");
+		expect(errors[0]).toContain("the merge split option");
 		expect(errors[2]).toContain("environment variable");
 	});
-	it("clamps a cap past the V8 string limit down to MAX_MERGE_SPLIT_BYTES", () => {
-		expect(resolveMergeSplitBytes(600_000_000, {})).toBe(MAX_MERGE_SPLIT_BYTES);
-		expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "600000000" })).toBe(MAX_MERGE_SPLIT_BYTES);
-		expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "1e9" })).toBe(MAX_MERGE_SPLIT_BYTES);
+	it("clamps a cap past the V8 string limit down to MAX_MERGE_SPLIT", () => {
+		expect(resolveMergeSplit(600_000_000, {})).toBe(MAX_MERGE_SPLIT);
+		expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "600000000" })).toBe(MAX_MERGE_SPLIT);
+		expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "1e9" })).toBe(MAX_MERGE_SPLIT);
 	});
 	it("ignores a non-integer value instead of flooring it", () => {
 		const errors = withErrors(() => {
-			expect(resolveMergeSplitBytes(4096.9, {})).toBe(256 * 1024 * 1024);
-			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "5000000.5" })).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(4096.9, {})).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "5000000.5" })).toBe(256 * 1024 * 1024);
 		});
 		expect(errors).toHaveLength(4);
 	});
 	it("warns on stderr when it ignores a value, naming the value and the default it falls back to", () => {
 		const errors = withErrors(() => {
-			expect(resolveMergeSplitBytes("abc", {})).toBe(256 * 1024 * 1024);
-			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "-3" })).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit("abc", {})).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "-3" })).toBe(256 * 1024 * 1024);
 		});
 		expect(errors).toHaveLength(4);
-		expect(errors[0]).toContain(JSON.stringify("abc"));
+		expect(errors[0]).toContain(String("abc"));
 		expect(errors[1]).toContain("268435456");
-		expect(errors[2]).toContain('"-3"');
+		expect(errors[2]).toContain(String(-3));
 		expect(errors[3]).toContain("268435456");
 	});
 	it("warns for an ignored option even when the env value is valid, and uses the env value", () => {
 		const errors = withErrors(() => {
-			expect(resolveMergeSplitBytes("abc", { VITEST_MERGE_SPLIT_BYTES: "1048576" })).toBe(1_048_576);
+			expect(resolveMergeSplit("abc", { VITEST_MERGE_SPLIT: "1048576" })).toBe(1_048_576);
 		});
 		// The option is the one ignored: its warning names the option, not the
 		// env var, and there is no default-fallback line (the env value won).
 		expect(errors).toHaveLength(1);
-		expect(errors[0]).toContain("option mergeSplitBytes");
-		expect(errors[0]).toContain(JSON.stringify("abc"));
-		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT_BYTES");
+		expect(errors[0]).toContain("the merge split option");
+		expect(errors[0]).toContain("abc");
+		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT");
 		expect(errors[0]).not.toContain("268435456");
 	});
 	it("names the option, not the env var, when only the option is ignored", () => {
 		const errors = withErrors(() => {
-			expect(resolveMergeSplitBytes("abc", {})).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit("abc", {})).toBe(256 * 1024 * 1024);
 		});
 		expect(errors).toHaveLength(2);
-		expect(errors[0]).toContain("option mergeSplitBytes (--merge-split-bytes / merge --split)");
-		expect(errors[0]).toContain(JSON.stringify("abc"));
-		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT_BYTES");
+		expect(errors[0]).toContain("the merge split option (merge.split / --merge-split / merge --split)");
+		expect(errors[0]).toContain("abc");
+		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT");
 		expect(errors[1]).toContain("using the default split cap 268435456");
 	});
 	it("warns for each ignored candidate, naming its own source", () => {
 		const errors = withErrors(() => {
-			expect(resolveMergeSplitBytes("abc", { VITEST_MERGE_SPLIT_BYTES: "-3" })).toBe(256 * 1024 * 1024);
+			expect(resolveMergeSplit("abc", { VITEST_MERGE_SPLIT: "-3" })).toBe(256 * 1024 * 1024);
 		});
 		expect(errors).toHaveLength(3);
-		expect(errors[0]).toContain("option mergeSplitBytes (--merge-split-bytes / merge --split)");
-		expect(errors[0]).toContain(JSON.stringify("abc"));
-		expect(errors[1]).toContain("environment variable VITEST_MERGE_SPLIT_BYTES");
-		expect(errors[1]).toContain('"-3"');
+		expect(errors[0]).toContain("the merge split option (merge.split / --merge-split / merge --split)");
+		expect(errors[0]).toContain("abc");
+		expect(errors[1]).toContain("environment variable VITEST_MERGE_SPLIT");
+		expect(errors[1]).toContain("-3");
 		expect(errors[2]).toContain("using the default split cap 268435456");
 	});
 });

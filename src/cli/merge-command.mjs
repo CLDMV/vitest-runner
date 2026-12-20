@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:08-08:00 (1797732068)
+ *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -66,8 +66,8 @@ function integer(flag, value) {
  */
 function splitCharacters(flag, value) {
 	const n = Number(value);
-	if (value === undefined || String(value).trim() === "" || !Number.isInteger(n) || n < 0)
-		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number ≥ 0, got ${value}`);
+	if (value === undefined || !/^\d+$/.test(String(value).trim()) || !Number.isInteger(n) || n < 0)
+		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number of characters ≥ 0, got ${value}`);
 	return n;
 }
 
@@ -166,7 +166,7 @@ ${chalk.bold("OPTIONS:")}
   --heap <mb>              Heap limit for the merge processes (default: VITEST_MERGE_HEAP_MB, else VITEST_HEAP_MB)
   --split <characters>     Serialized characters (UTF-16 code units of the JSON, roughly bytes for
                            ASCII paths) a merged coverage blob may weigh (default: 268435456 or
-                           VITEST_MERGE_SPLIT_BYTES; 0 = never split; below 4096 raised to it;
+                           VITEST_MERGE_SPLIT; 0 = never split; below 4096 raised to it;
                            above 419430400 lowered to it)
   --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable

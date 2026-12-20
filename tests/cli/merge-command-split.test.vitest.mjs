@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T23:21:33-08:00 (1797751293)
+ *	@Last modified time: 2026-12-20T00:36:45-08:00 (1797755805)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -63,7 +63,7 @@ describe("parseMergeArguments — --split", () => {
 		const help = logs.join("\n");
 		expect(help).toContain("--split <characters>");
 		// The floor the resolver raises values to and the ceiling it lowers
-		// them to, as --merge-split-bytes and the README say.
+		// them to, as --merge-split and the README say.
 		expect(help).toContain("below 4096 raised to it");
 		expect(help).toContain("above 419430400 lowered to it");
 	});

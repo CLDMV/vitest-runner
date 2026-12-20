@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:20-08:00 (1797732080)
+ *	@Last modified time: 2026-12-20T00:36:44-08:00 (1797755804)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -118,13 +118,16 @@ export type RunOptions = {
      */
     mergeReports?: boolean;
     /**
-     * - Blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`, so the merge stays within bounded memory however many test files there are. Each batch of up to this many blobs is merged into one blob in its own process, in rounds, until the count fits. Defaults to `VITEST_MERGE_BATCH_SIZE` or 50; `0` always merges in one process. Values below 2 are raised to 2.
+     * - Coverage-merge tuning, as nested options. `merge.batch` is the blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`, so the merge stays within bounded memory however many test files there are; each batch of up to this many blobs is merged into one blob in its own process, in rounds, until the count fits. Defaults to `VITEST_MERGE_BATCH_SIZE` or 50; `0` always merges in one process; values below 2 are raised to 2. `merge.split` is the serialized characters (UTF-16 code units of the serialized JSON, roughly bytes for ASCII paths) a merged coverage blob may weigh; a blob is one `flatted` string and V8 refuses strings longer than ~512M characters, so a batch whose union of coverage doesn't fit under the cap is spread over several blobs (#228), the coverage partitioned by source file and the test files, errors and the module graph (whole, on one blob) placed on the blobs with room for them, and the final `vitest --mergeReports` runs over that set. Every blob stays under the cap unless one part's own blob — a source file's coverage serialized under its path, a test-file record, or the whole module graph — weighs more than the cap. Defaults to `VITEST_MERGE_SPLIT` or 268435456 characters; `0` never splits; values below 4096 are raised to 4096 and values above 419430400 characters are lowered to it, so a cap can't bring back V8's max string length.
+     */
+    merge?: {
+        batch?: number;
+        split?: number;
+    };
+    /**
+     * - Blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`. `merge.batch` wins when both are given, and passing this alias warns once per process with a `DeprecationWarning` (code `CLDMV_VITEST_RUNNER_MERGE_BATCH_SIZE`). Deprecated: use `merge: { batch }` instead.
      */
     mergeBatchSize?: number;
-    /**
-     * - Serialized characters (UTF-16 code units of the serialized JSON, roughly bytes for ASCII paths) a merged coverage blob may weigh. A blob is one `flatted` string and V8 refuses strings longer than ~512M characters, so a batch whose union of coverage doesn't fit under the cap is spread over several blobs (#228), the coverage partitioned by source file and the test files, errors and the module graph (whole, on one blob) placed on the blobs with room for them, and the final `vitest --mergeReports` runs over that set. Every blob stays under the cap unless one part alone — a source file's coverage, a test-file record, or the whole module graph — weighs more than the cap. Defaults to `VITEST_MERGE_SPLIT_BYTES` or 268435456 characters; `0` never splits. Values below 4096 are raised to 4096 and values above 419430400 (400 MiB) are lowered to it, so a cap can't bring back V8's max string length.
-     */
-    mergeSplitBytes?: number;
     /**
      * - Granularity of `coverage-index.json`: `function` lists test files per source function; `file` keeps one list per source file (the union over its functions, much smaller). An unknown value throws a `TypeError` before anything runs.
      */
@@ -213,7 +216,7 @@ export { createCoverageProgressTracker, noopProgressTracker } from "./core/progr
 export { printCoverageSummary, printMergeOutput, printQuietCoverageFailureDetails } from "./core/report.mjs";
 export { stripAnsi, colourPct } from "./utils/ansi.mjs";
 export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cache.mjs";
-export { DEFAULT_MERGE_BATCH_SIZE, DEFAULT_MERGE_SPLIT_BYTES, resolveMergeBatchSize, resolveMergeSplitBytes } from "./core/merge-batches.mjs";
+export { DEFAULT_MERGE_BATCH_SIZE, DEFAULT_MERGE_SPLIT, MIN_MERGE_SPLIT, MAX_MERGE_SPLIT, resolveMergeBatchSize } from "./core/merge-batches.mjs";
 export { COVERAGE_INDEX_FILENAME, COVERAGE_INDEX_VERSION, COVERAGE_INDEX_VERSION_2, COVERAGE_INDEX_GRANULARITIES, COVERAGE_INDEX_PATHS, readCoverageIndex, coverageIndexTests, writeCoverageIndexFromBlobs } from "./core/coverage-index.mjs";
 export { DEFAULT_FILE_IDLE_TIMEOUT_MS, DEFAULT_FILE_TIMEOUT_MS, killChildProcessGroups, liveChildCount, resolveFileTimeouts } from "./core/watchdog.mjs";
 export { check, parseShard, sortForShards, selectShard, listDigest, checkManifests, readManifests, SHARD_MANIFEST_VERSION, SHARD_MANIFEST_PATTERN } from "./core/shard.mjs";

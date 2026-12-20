@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:17-08:00 (1797732077)
+ *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -20,7 +20,7 @@
  * the `@vitest/istanbul-lib-coverage` installed with vitest (see loadBlobLibraries), then exits. Running
  * each batch in its own process gives every reduction a fresh, bounded heap.
  *
- * Argument: path to a JSON job file `{ vitestDir, expectedVersion, inputs, output, splitBytes }`.
+ * Argument: path to a JSON job file `{ vitestDir, expectedVersion, inputs, output, split }`.
  * Prints `{ ok, outputs }` or `{ message }` as JSON on its last stdout line. Exit codes:
  * 0 = merged, 3 = a blob doesn't have the supported layout, 4 = no @vitest/istanbul-lib-coverage
  * to merge coverage with, 1 = any other error.
@@ -55,9 +55,9 @@ const emit = (payload, code) =>
 	);
 
 try {
-	const { vitestDir, expectedVersion, inputs, output, splitBytes } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
+	const { vitestDir, expectedVersion, inputs, output, split } = JSON.parse(await fs.readFile(process.argv[2], "utf-8"));
 	const { flatted, libCoverage } = await loadBlobLibraries(vitestDir);
-	const { outputs } = await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, splitBytes });
+	const { outputs } = await reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, split });
 	await emit({ ok: true, outputs }, 0);
 } catch (error) {
 	await emit(

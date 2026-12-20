@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:20-08:00 (1797732080)
+ *	@Last modified time: 2026-12-20T00:36:44-08:00 (1797755804)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -105,8 +105,8 @@ import { getTimeoutsForFile, killChildProcessGroups, resolveFileTimeouts } from 
  * @property {number} [worstCoverageCount=10] - Rows in the worst-coverage table (0 = disable).
  * @property {string} [blobsDir] - Directory for per-file coverage blobs (default `<cwd>/.vitest-coverage-blobs`). Relative paths resolve against `cwd`. Always cleared at the start of a coverage run.
  * @property {boolean} [mergeReports=true] - When `true`, blobs are merged via `vitest --mergeReports`, the coverage summary is printed, and `blobsDir` is deleted at the end. When `false`, the run stops after producing blobs: no merge, no summary, and `blobsDir` is left populated for an external merge step.
- * @property {number} [mergeBatchSize] - Blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`, so the merge stays within bounded memory however many test files there are. Each batch of up to this many blobs is merged into one blob in its own process, in rounds, until the count fits. Defaults to `VITEST_MERGE_BATCH_SIZE` or 50; `0` always merges in one process. Values below 2 are raised to 2.
- * @property {number} [mergeSplitBytes] - Serialized characters (UTF-16 code units of the serialized JSON, roughly bytes for ASCII paths) a merged coverage blob may weigh. A blob is one `flatted` string and V8 refuses strings longer than ~512M characters, so a batch whose union of coverage doesn't fit under the cap is spread over several blobs (#228), the coverage partitioned by source file and the test files, errors and the module graph (whole, on one blob) placed on the blobs with room for them, and the final `vitest --mergeReports` runs over that set. Every blob stays under the cap unless one part alone — a source file's coverage, a test-file record, or the whole module graph — weighs more than the cap. Defaults to `VITEST_MERGE_SPLIT_BYTES` or 268435456 characters; `0` never splits. Values below 4096 are raised to 4096 and values above 419430400 (400 MiB) are lowered to it, so a cap can't bring back V8's max string length.
+ * @property {{ batch?: number, split?: number }} [merge] - Coverage-merge tuning, as nested options. `merge.batch` is the blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`, so the merge stays within bounded memory however many test files there are; each batch of up to this many blobs is merged into one blob in its own process, in rounds, until the count fits. Defaults to `VITEST_MERGE_BATCH_SIZE` or 50; `0` always merges in one process; values below 2 are raised to 2. `merge.split` is the serialized characters (UTF-16 code units of the serialized JSON, roughly bytes for ASCII paths) a merged coverage blob may weigh; a blob is one `flatted` string and V8 refuses strings longer than ~512M characters, so a batch whose union of coverage doesn't fit under the cap is spread over several blobs (#228), the coverage partitioned by source file and the test files, errors and the module graph (whole, on one blob) placed on the blobs with room for them, and the final `vitest --mergeReports` runs over that set. Every blob stays under the cap unless one part's own blob — a source file's coverage serialized under its path, a test-file record, or the whole module graph — weighs more than the cap. Defaults to `VITEST_MERGE_SPLIT` or 268435456 characters; `0` never splits; values below 4096 are raised to 4096 and values above 419430400 characters are lowered to it, so a cap can't bring back V8's max string length.
+ * @property {number} [mergeBatchSize] - Blob count above which coverage blobs are merged in batches before the final `vitest --mergeReports`. `merge.batch` wins when both are given, and passing this alias warns once per process with a `DeprecationWarning` (code `CLDMV_VITEST_RUNNER_MERGE_BATCH_SIZE`). Deprecated: use `merge: { batch }` instead.
  * @property {"function"|"file"} [coverageIndexGranularity="function"] - Granularity of `coverage-index.json`: `function` lists test files per source function; `file` keeps one list per source file (the union over its functions, much smaller). An unknown value throws a `TypeError` before anything runs.
  * @property {"full"|"table"} [coverageIndexPaths="table"] - How `coverage-index.json` stores test paths: `table` writes each path once in a `tests` array and lists indexes into it; `full` writes every path inline (the original layout, very large on a big suite). An unknown value throws a `TypeError` before anything runs. See the README's "Coverage index" section.
  * @property {boolean} [coverageIndex=true] - With `mergeReports`, write `<reportsDirectory>/coverage-index.json` after the merge: for each source file, its functions and the test files that executed each one (module top-level code left out). Lets a repo re-run only the tests that reach one source file. `false` skips it.
@@ -152,6 +152,25 @@ function getHeapForFile(filePath, globalMaxMb, overrides) {
 	if (perFileMb === undefined) return globalMaxMb;
 	if (globalMaxMb === undefined) return perFileMb;
 	return Math.max(perFileMb, globalMaxMb);
+}
+
+/** Whether the `mergeBatchSize` deprecation warning has been emitted in this process. */
+let mergeBatchSizeDeprecatedWarned = false;
+
+/**
+ * Warn once per process that the `mergeBatchSize` option is deprecated in
+ * favour of `merge: { batch }`.
+ * @returns {void}
+ */
+function warnMergeBatchSizeDeprecated() {
+	if (mergeBatchSizeDeprecatedWarned) return;
+	mergeBatchSizeDeprecatedWarned = true;
+	const message = "vitest-runner: the `mergeBatchSize` option is deprecated; use `merge: { batch }` instead.";
+	if (typeof process !== "undefined" && typeof process.emitWarning === "function") {
+		process.emitWarning(message, { type: "DeprecationWarning", code: "CLDMV_VITEST_RUNNER_MERGE_BATCH_SIZE" });
+	} else {
+		console.warn(message);
+	}
 }
 
 /**
@@ -387,8 +406,6 @@ async function runImpl(opts, scratchRoot) {
 		workers = parseInt(process.env.VITEST_WORKERS ?? "4", 10),
 		worstCoverageCount = 10,
 		blobsDir: blobsDirOpt,
-		mergeBatchSize,
-		mergeSplitBytes,
 		coverageIndex = true,
 		coverageIndexGranularity = DEFAULT_COVERAGE_INDEX_GRANULARITY,
 		coverageIndexPaths = DEFAULT_COVERAGE_INDEX_PATHS,
@@ -407,6 +424,13 @@ async function runImpl(opts, scratchRoot) {
 
 	/** Unique index per file invocation, used to name that file's scratch subdirectory. */
 	let fileScratchIndex = 0;
+
+	// merge.batch is the current form; mergeBatchSize is its deprecated flat
+	// alias (merge.split was never released, so it has no alias). The alias
+	// warns once per process, and merge.batch wins when both are given.
+	const mergeBatch = opts.merge?.batch ?? opts.mergeBatchSize;
+	const mergeSplit = opts.merge?.split;
+	if (opts.mergeBatchSize !== undefined) warnMergeBatchSizeDeprecated();
 
 	const maxOldSpaceMb = opts.maxOldSpaceMb ?? (process.env.VITEST_HEAP_MB ? parseInt(process.env.VITEST_HEAP_MB, 10) : undefined);
 	const mergeMaxOldSpaceMb =
@@ -782,8 +806,8 @@ async function runImpl(opts, scratchRoot) {
 				extraCoverageArgs,
 				extraArgs: cacheArgs,
 				quietOutput: coverageQuiet || json,
-				batchSize: mergeBatchSize,
-				splitBytes: mergeSplitBytes,
+				batchSize: mergeBatch,
+				split: mergeSplit,
 				// Under the run's scratch root, so a signal exit removes it too (see run()).
 				scratchDir: path.join(scratchRoot, "merge-batches")
 			}));
@@ -1221,9 +1245,10 @@ export { makeRunTmpDir } from "./core/scratch.mjs";
 export { prepareFsModuleCache, DEFAULT_FS_MODULE_CACHE_DIR } from "./core/fs-cache.mjs";
 export {
 	DEFAULT_MERGE_BATCH_SIZE,
-	DEFAULT_MERGE_SPLIT_BYTES,
-	resolveMergeBatchSize,
-	resolveMergeSplitBytes
+	DEFAULT_MERGE_SPLIT,
+	MIN_MERGE_SPLIT,
+	MAX_MERGE_SPLIT,
+	resolveMergeBatchSize
 } from "./core/merge-batches.mjs";
 export {
 	COVERAGE_INDEX_FILENAME,

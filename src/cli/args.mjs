@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:05-08:00 (1797732065)
+ *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -34,8 +34,8 @@
  * @property {string|undefined} coverageIndexGranularity - Granularity of `coverage-index.json` (`--coverage-index-granularity <function|file>`), or undefined.
  * @property {string|undefined} coverageIndexPaths - How `coverage-index.json` stores test paths (`--coverage-index-paths <full|table>`), or undefined.
  * @property {number|undefined} mergeHeapMb - Heap ceiling in MB for the coverage merge only (`--merge-heap-mb <mb>`), or undefined.
- * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined.
- * @property {number|undefined} mergeSplitBytes - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (`--merge-split-bytes <n>`; `0` = never split), or undefined.
+ * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined. The bin forwards it as `run()`'s `merge.batch`.
+ * @property {number|undefined} mergeSplit - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (`--merge-split <n>`; `0` = never split), or undefined. The bin forwards it as `run()`'s `merge.split`.
  * @property {number|undefined} fileTimeout - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
  * @property {number|undefined} fileIdleTimeout - Per-file idle limit in seconds (`--file-idle-timeout <s>`; `0` = no limit), or undefined.
  * @property {boolean} help - Whether `--help` / `-h` was passed.
@@ -54,20 +54,19 @@
 import { parseShard } from "../core/shard.mjs";
 
 /**
- * Read a whole number of characters for `--merge-split-bytes`. `parseInt`
- * floors `1e9` to 1, which the resolver raises to its 4096 floor — one blob per
- * source file and thousands of blobs to the final merge — so the value is read
- * with `Number` and must be a whole number. An empty value (`--merge-split-bytes=`
- * or a bare `""`) would read as `Number("") === 0` — splitting off — and a
- * negative one would be silently ignored by the resolver, so both are rejected
- * here.
+ * Read a whole number of decimal characters for `--merge-split`. An empty value
+ * (`--merge-split=` or a bare `""`) would read as `Number("") === 0` — splitting
+ * off — and a negative one would be silently ignored by the resolver, so both
+ * are rejected here, like any value that isn't a whole decimal number: hex,
+ * binary and exponent forms (`0x1000`, `0b1000`, `1e9`) are rejected rather
+ * than silently read as something else.
  * @param {string} flag
  * @param {string|undefined} value
  * @returns {number}
  */
-function wholeBytes(flag, value) {
+function wholeSplit(flag, value) {
 	const n = Number(value);
-	if (value === undefined || String(value).trim() === "" || !Number.isInteger(n) || n < 0)
+	if (value === undefined || !/^\d+$/.test(String(value).trim()) || !Number.isInteger(n) || n < 0)
 		throw new TypeError(`vitest-runner: ${flag} needs a whole number of characters ≥ 0, got ${value}`);
 	return n;
 }
@@ -86,7 +85,7 @@ const RUNNER_FLAGS = new Set([
 	"--no-merge-reports",
 	"--merge-batch-size",
 	"--merge-heap-mb",
-	"--merge-split-bytes",
+	"--merge-split",
 	"--no-coverage-index",
 	"--coverage-index-granularity",
 	"--coverage-index-paths",
@@ -134,7 +133,7 @@ export function parseArguments(args) {
 	let mergeReports = true;
 	let mergeBatchSize;
 	let mergeHeapMb;
-	let mergeSplitBytes;
+	let mergeSplit;
 	let coverageIndex = true;
 	let coverageIndexGranularity;
 	let coverageIndexPaths;
@@ -196,10 +195,10 @@ export function parseArguments(args) {
 			mergeBatchSize = parseInt(args[++i], 10);
 		} else if (arg.startsWith("--merge-batch-size=")) {
 			mergeBatchSize = parseInt(arg.slice("--merge-batch-size=".length), 10);
-		} else if (arg === "--merge-split-bytes") {
-			mergeSplitBytes = wholeBytes(arg, args[++i]);
-		} else if (arg.startsWith("--merge-split-bytes=")) {
-			mergeSplitBytes = wholeBytes("--merge-split-bytes", arg.slice("--merge-split-bytes=".length));
+		} else if (arg === "--merge-split") {
+			mergeSplit = wholeSplit(arg, args[++i]);
+		} else if (arg.startsWith("--merge-split=")) {
+			mergeSplit = wholeSplit("--merge-split", arg.slice("--merge-split=".length));
 		} else if (arg === "--file-timeout") {
 			fileTimeout = Number(args[++i]);
 		} else if (arg.startsWith("--file-timeout=")) {
@@ -267,7 +266,7 @@ export function parseArguments(args) {
 		mergeReports,
 		mergeBatchSize,
 		mergeHeapMb,
-		mergeSplitBytes,
+		mergeSplit,
 		coverageIndex,
 		coverageIndexGranularity,
 		coverageIndexPaths,

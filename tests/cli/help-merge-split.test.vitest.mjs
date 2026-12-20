@@ -1,7 +1,7 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: tests/cli/help-merge-split-bytes.test.vitest.mjs
+ *	@Filename: tests/cli/help-merge-split.test.vitest.mjs
  *	@Date: 2026-12-19T20:22:22-08:00 (1797740542)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
@@ -14,12 +14,12 @@
  */
 
 /**
- * @fileoverview showHelp() wording for the merged-blob split cap (`--merge-split-bytes`).
+ * @fileoverview showHelp() wording for the merged-blob split cap (`--merge-split`).
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { showHelp } from "../../src/cli/help.mjs";
 
-describe("showHelp — --merge-split-bytes", () => {
+describe("showHelp — --merge-split", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
@@ -39,8 +39,13 @@ describe("showHelp — --merge-split-bytes", () => {
 
 	it("states the merged-blob split cap's floor and ceiling", () => {
 		const output = helpOutput();
-		expect(output).toContain("--merge-split-bytes");
+		expect(output).toContain("--merge-split");
 		expect(output).toContain("below 4096 raised to it");
 		expect(output).toContain("above 419430400 lowered to it");
+	});
+	it("documents the VITEST_MERGE_SPLIT environment variable", () => {
+		const output = helpOutput();
+		expect(output).toContain("VITEST_MERGE_SPLIT");
+		expect(output).toContain("overridden by --merge-split");
 	});
 });
