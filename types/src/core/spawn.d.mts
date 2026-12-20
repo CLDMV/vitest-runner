@@ -79,7 +79,11 @@ export function runVitestDirect(opts: SpawnBaseOptions & {
  * Every blob the reduction merges is capped at
  * `split` (characters, UTF-16 code units of the serialized JSON): a batch
  * whose union doesn't fit one string is spread over several blobs, so the merge
- * can't die on V8's max string length (#228). (A non-final round copies a
+ * can't die on V8's max string length (#228) — unless one part alone weighs
+ * more than the cap (a source file's coverage, a test-file record or the
+ * module graph can't be split below itself, and the blob's wrapper counts
+ * toward the cap too), which leaves that one blob over the cap. (A non-final
+ * round copies a
  * leftover single input through unchanged, so a blob vitest wrote over the cap
  * can pass through it; the final merge unions the set again.) At or
  * below `batchSize` nothing changes. The reduction's files live under

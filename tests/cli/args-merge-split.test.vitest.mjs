@@ -51,7 +51,7 @@ describe("parseArguments — --merge-split", () => {
 		expect(() => parseArguments(["--merge-split", ""])).toThrow(TypeError);
 		expect(() => parseArguments(["--merge-split", " "])).toThrow(TypeError);
 	});
-	it("rejects a negative value, which the resolver would silently ignore", () => {
+	it("rejects a negative value, which the resolver would ignore with a warning on stderr", () => {
 		expect(() => parseArguments(["--merge-split", "-5"])).toThrow(TypeError);
 		expect(() => parseArguments(["--merge-split=-5"])).toThrow(TypeError);
 		expect(() => parseArguments(["--merge-split", "-5"])).toThrow(/whole number/);

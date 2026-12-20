@@ -16,7 +16,8 @@
 /**
  * @fileoverview The split cap must actually reach the merge on every path that
  * takes it: `run()`'s `merge.split`, `merge()`'s `split`,
- * `runMergeReports`'s `split`, and the bin's `--merge-split`. Each row runs the
+ * `runMergeReports`'s `split`, the bin's `--merge-split`, and the bin's
+ * `merge --split`. Each row runs the
  * merge-batches fixture with a 4096-character cap and a batch size below its
  * blob count, so the reduction runs and the cap spreads the union over several
  * blobs — visible as "Reduced N blobs to M" with M > 1. With the cap not
@@ -155,6 +156,21 @@ describe("the split cap reaches the merge on every path", () => {
 		expect(result.status).toBe(0);
 		const json = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
 		const reduced = reducedTo(json.merge.output);
+		expect(reduced).not.toBeNull();
+		expect(/** @type {{ to: number }} */ (reduced).to).toBeGreaterThan(1);
+	}, 300_000);
+
+	it("--split through the bin's merge subcommand reaches the reduction", async () => {
+		const shardOne = await makeFixtureBlobs("bin-merge-shard-1", path.join(FIXTURE, "cases"), { shard: "1/2" });
+		const shardTwo = await makeFixtureBlobs("bin-merge-shard-2", path.join(FIXTURE, "cases"), { shard: "2/2" });
+		const result = spawnSync(process.execPath, [BIN, "merge", shardOne, shardTwo, "--batch", "2", "--split", "4096", "--json"], {
+			cwd: FIXTURE,
+			encoding: "utf8",
+			env: { ...process.env }
+		});
+		expect(result.status).toBe(0);
+		const json = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
+		const reduced = reducedTo(/** @type {{ merge: { output: string } }} */ (json).merge.output);
 		expect(reduced).not.toBeNull();
 		expect(/** @type {{ to: number }} */ (reduced).to).toBeGreaterThan(1);
 	}, 300_000);

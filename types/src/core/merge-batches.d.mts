@@ -28,8 +28,9 @@
  */
 export function resolveMergeBatchSize(value: number | string | undefined, env?: NodeJS.ProcessEnv): number;
 /**
- * Resolve the split cap from the option (`merge.split` / `runMergeReports`'s
- * `split`), then the env var, then the default.
+ * Resolve the split cap from the option (`run()`'s `merge.split` /
+ * `merge()`'s `split` / `runMergeReports`'s `split`), then the env var, then
+ * the default.
  *
  * `0` turns splitting off: every merged blob is written as one, however big,
  * which is what the runner did before #228. Other values are raised to
@@ -39,8 +40,8 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
  * would read as `0` — splitting off). Every ignored candidate is reported on
  * stderr as it is skipped, naming its source (the merge split option —
- * `merge.split` / `runMergeReports`'s `split` / `--merge-split` /
- * `merge --split` — or the environment variable), and
+ * `run()`'s `merge.split` / `merge({ split })` / `runMergeReports`'s
+ * `split` — or the environment variable), and
  * when nothing valid is left the default is reported too, so a typo can't
  * quietly un-cap the merge.
  *
@@ -174,7 +175,12 @@ export function chunk<T>(items: T[], size: number): T[][];
  * out of memory. The last round takes every blob that's left and its helper
  * spreads the union over as many blobs as the `split` cap requires
  * (#228), so the loop always ends: in one blob when the union fits one
- * string, in a set of bounded blobs when it doesn't.
+ * string, in a set of bounded blobs when it doesn't — except that a blob
+ * carrying only one part (a source file's coverage, a test-file record or the
+ * module graph) can weigh over the cap, since that part can't be split below
+ * itself and the blob's wrapper counts toward the cap too. A normal round that
+ * ends with at least as many blobs as it started with also stops the loop (see
+ * below), returning its own set for the final merge to union again.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is

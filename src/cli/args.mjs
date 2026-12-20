@@ -56,8 +56,8 @@ import { parseShard } from "../core/shard.mjs";
 /**
  * Read a whole number of decimal characters for `--merge-split`. An empty value
  * (`--merge-split=` or a bare `""`) would read as `Number("") === 0` — splitting
- * off — and a negative one would be silently ignored by the resolver, so both
- * are rejected here, like any value that isn't a whole decimal number: hex,
+ * off — and a negative one is ignored by the resolver with a warning on stderr,
+ * so both are rejected here, like any value that isn't a whole decimal number: hex,
  * binary and exponent forms (`0x1000`, `0b1000`, `1e9`) are rejected rather
  * than silently read as something else.
  * @param {string} flag

@@ -28,10 +28,10 @@
  * union allows and the final `vitest --mergeReports` runs over that set, so
  * reporters, thresholds and the exit code behave as before, and the final
  * round's merge holds each source file's coverage once however many test files
- * there were. (A non-final round that makes no progress — every blob already
- * as large as one output may be — returns that round's set, where a source
- * file's coverage can appear in several blobs; the final merge unions them
- * again, so the report is the same.)
+ * there were. (A non-final round that makes no progress — it ends with at
+ * least as many blobs as it started with — returns that round's set, where a
+ * source file's coverage can appear in several blobs; the final merge unions
+ * them again, so the report is the same.)
  *
  * A merged blob is one `flatted` string, and V8 refuses strings longer than
  * ~512M characters whatever the heap (#228): a suite whose union of coverage
@@ -43,10 +43,12 @@
  * outputs is the same map). (A non-final round copies a leftover single input
  * through unchanged, so a blob vitest wrote over the cap can pass through it;
  * the final merge unions the set again.) The only blob a reduction can weigh
- * over the cap is one carrying a single part whose own blob — the part
- * serialized under its key — weighs more than the cap: a source file's
- * coverage can't be split below the file, and the same goes for one huge
- * test-file record or module graph.
+ * over the cap is one carrying only that one part and weighing more than the
+ * cap with it: a source file's coverage can't be split below the file, and the
+ * same goes for one huge test-file record or module graph — and the blob's own
+ * wrapper counts toward the cap too, so a part can measure just under the cap
+ * (4,090 characters under a 4,096 cap) and still write a blob just over it
+ * (4,136).
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
  * a `flatted` string of `[version, files, errors, coverage, executionTime,
@@ -141,8 +143,9 @@ export function resolveMergeBatchSize(value, env = process.env) {
 }
 
 /**
- * Resolve the split cap from the option (`merge.split` / `runMergeReports`'s
- * `split`), then the env var, then the default.
+ * Resolve the split cap from the option (`run()`'s `merge.split` /
+ * `merge()`'s `split` / `runMergeReports`'s `split`), then the env var, then
+ * the default.
  *
  * `0` turns splitting off: every merged blob is written as one, however big,
  * which is what the runner did before #228. Other values are raised to
@@ -152,8 +155,8 @@ export function resolveMergeBatchSize(value, env = process.env) {
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
  * would read as `0` — splitting off). Every ignored candidate is reported on
  * stderr as it is skipped, naming its source (the merge split option —
- * `merge.split` / `runMergeReports`'s `split` / `--merge-split` /
- * `merge --split` — or the environment variable), and
+ * `run()`'s `merge.split` / `merge({ split })` / `runMergeReports`'s
+ * `split` — or the environment variable), and
  * when nothing valid is left the default is reported too, so a typo can't
  * quietly un-cap the merge.
  *
@@ -167,7 +170,7 @@ export function resolveMergeBatchSize(value, env = process.env) {
 export function resolveMergeSplit(value, env = process.env) {
 	/** @type {{ value: string|number|undefined, source: string }[]} */
 	const candidates = [
-		{ value, source: "the merge split option (merge.split / runMergeReports { split } / --merge-split / merge --split)" },
+		{ value, source: "the merge split option (run()'s merge.split / merge({ split }) / runMergeReports({ split }))" },
 		{ value: env[MERGE_SPLIT_ENV], source: `the environment variable ${MERGE_SPLIT_ENV}` }
 	];
 	/** @type {boolean} */
@@ -416,7 +419,7 @@ export class EnvironmentModulesAccumulator {
  * @param {EnvironmentModulesAccumulator} opts.environmentModules - The unioned module graphs.
  * @param {{ stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {number} opts.split - Serialized characters (UTF-16 code units) a blob may weigh; `0` never splits.
- * @param {number} opts.inputBytes - Serialized length (characters) of the batch's inputs.
+ * @param {number} opts.inputChars - Serialized length (characters) of the batch's inputs.
  * @returns {Promise<string[]>} The blob files written; one unless the content was spread.
  */
 async function writeReducedBlobs({
@@ -429,7 +432,7 @@ async function writeReducedBlobs({
 	environmentModules,
 	flatted,
 	split,
-	inputBytes
+	inputChars
 }) {
 	const packTarget = split * PACK_TARGET_RATIO;
 
@@ -441,7 +444,7 @@ async function writeReducedBlobs({
 	// written blob is checked too; over the cap, the measured/split path below
 	// takes over. `split === 0` never splits: the blob is written however big
 	// it is.
-	if (!split || inputBytes <= packTarget) {
+	if (!split || inputChars <= packTarget) {
 		const content = flatted.stringify([
 			expectedVersion,
 			files,
@@ -472,13 +475,14 @@ async function writeReducedBlobs({
 	}
 	const fileSizes = files.map((file) => flatted.stringify(file).length);
 	const errorSizes = errors.map((error) => flatted.stringify(error).length);
-	const envModulesBytes = flatted.stringify(envModules).length;
+	const envModulesChars = flatted.stringify(envModules).length;
 
 	// Pack every part into a blob of at most the pack target, biggest first,
 	// each part into the fullest blob it still fits. A part heavier than the
 	// pack target gets a blob of its own, and nothing else is packed onto it —
-	// so a blob only weighs more than the cap when one part's own blob (the
-	// part serialized under its key) weighs more than the cap. The module
+	// so the only blob that can weigh more than the cap is one carrying a
+	// single part whose blob — the part with the blob's wrapper around it,
+	// which counts toward the cap too — weighs more than the cap. The module
 	// graph is one part: its ids reference one shared id table, so it can't be
 	// split below the graph.
 	/** @typedef {{ size: number, coverageFile?: string, testFile?: unknown, error?: unknown, graphs?: boolean }} MergePart */
@@ -487,7 +491,7 @@ async function writeReducedBlobs({
 		...[...covSizes.keys()].map((file) => ({ size: /** @type {number} */ (covSizes.get(file)), coverageFile: file })),
 		...files.map((file, i) => ({ size: fileSizes[i], testFile: file })),
 		...errors.map((error, i) => ({ size: errorSizes[i], error })),
-		{ size: envModulesBytes, graphs: true }
+		{ size: envModulesChars, graphs: true }
 	].sort((a, b) => b.size - a.size);
 
 	/**
@@ -495,23 +499,23 @@ async function writeReducedBlobs({
 	 * the fullest bin it still fits (the caller pre-sorts biggest first).
 	 * @param {MergePart[]} sortedParts
 	 * @param {number} target
-	 * @returns {{ parts: MergePart[], bytes: number }[]}
+	 * @returns {{ parts: MergePart[], chars: number }[]}
 	 */
 	const packParts = (sortedParts, target) => {
-		/** @type {{ parts: MergePart[], bytes: number }[]} */
+		/** @type {{ parts: MergePart[], chars: number }[]} */
 		const bins = [];
 		for (const part of sortedParts) {
 			let best = null;
 			for (const bin of bins) {
-				if (bin.bytes + part.size > target) continue;
-				if (!best || bin.bytes > best.bytes) best = bin;
+				if (bin.chars + part.size > target) continue;
+				if (!best || bin.chars > best.chars) best = bin;
 			}
 			if (!best) {
-				best = { parts: [], bytes: 0 };
+				best = { parts: [], chars: 0 };
 				bins.push(best);
 			}
 			best.parts.push(part);
-			best.bytes += part.size;
+			best.chars += part.size;
 		}
 		return bins;
 	};
@@ -550,10 +554,12 @@ async function writeReducedBlobs({
 	 * pack target but serialize together over the cap, re-pack them with a
 	 * target lowered by the measured inflation and write those bins instead.
 	 * A single part is never re-split: a source file's coverage, a test-file
-	 * record or the module graph can't be split below itself, so a blob
-	 * carrying one part whose own blob weighs more than the cap is written
-	 * over the cap (#228's exception).
-	 * @param {{ parts: MergePart[], bytes: number }[]} bins
+	 * record or the module graph can't be split below itself, so the one blob
+	 * that can end up over the cap is one carrying a single part that weighs
+	 * more than the cap with the wrapper around it (#228's exception — the
+	 * wrapper counts toward the cap, so a part measuring just under the cap can
+	 * still push its lone-part blob over it).
+	 * @param {{ parts: MergePart[], chars: number }[]} bins
 	 * @returns {Promise<void>}
 	 */
 	const writeBins = async (bins) => {
@@ -563,12 +569,12 @@ async function writeReducedBlobs({
 				// Together they weigh more than apart: the re-packed target is
 				// below the parts' own sum, so this always ends in at least two
 				// smaller bins and the recursion terminates.
-				const rescaled = Math.max(1, Math.floor(packTarget * (bin.bytes / content.length)));
+				const rescaled = Math.max(1, Math.floor(packTarget * (bin.chars / content.length)));
 				await writeBins(packParts(bin.parts, rescaled));
 				continue;
 			}
 			// The extras take the output's own extension, not a hardcoded one:
-			// `x.json` gets `x.json-2.json`, not `x.json-2.blob`.
+			// `x.json` gets `x-2.json`, not `x-2.blob`.
 			const ext = path.extname(output);
 			const blobPath =
 				outputs.length === 0 ? output : path.join(path.dirname(output), `${path.basename(output, ext)}-${outputs.length + 1}${ext}`);
@@ -577,7 +583,7 @@ async function writeReducedBlobs({
 		}
 	};
 	const bins = packParts(parts, packTarget);
-	if (bins.length === 0) bins.push({ parts: [], bytes: 0 });
+	if (bins.length === 0) bins.push({ parts: [], chars: 0 });
 	await writeBins(bins);
 	return outputs;
 }
@@ -615,15 +621,18 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 	const environmentModules = new EnvironmentModulesAccumulator();
 	let coverageMap = null;
 	let executionTime = 0;
-	// Serialized length (characters) of the inputs, summed: an upper bound for
-	// the merged content. Taken from the content itself — the same string the
+	// Serialized length (characters) of the inputs, summed: a size hint for the
+	// merged content, not an upper bound — the merged content is one
+	// re-serialization of everything, and it can weigh more than the inputs'
+	// serialized sizes summed up — so the written blob is checked too (see
+	// writeReducedBlobs). Taken from the content itself — the same string the
 	// blob is parsed from — never from a separate stat of the file. Only the
 	// running total is kept, never the blobs themselves.
-	let inputBytes = 0;
+	let inputChars = 0;
 
 	for (const input of inputs) {
 		const content = await fs.readFile(input, "utf-8");
-		inputBytes += content.length;
+		inputChars += content.length;
 		const blob = flatted.parse(content);
 		assertBlobShape(blob, expectedVersion, input);
 		const [, blobFiles, blobErrors, coverage, blobExecutionTime, blobEnvironmentModules] = blob;
@@ -655,7 +664,7 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 		environmentModules,
 		flatted,
 		split,
-		inputBytes
+		inputChars
 	});
 	return { outputs };
 }
@@ -734,7 +743,12 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * out of memory. The last round takes every blob that's left and its helper
  * spreads the union over as many blobs as the `split` cap requires
  * (#228), so the loop always ends: in one blob when the union fits one
- * string, in a set of bounded blobs when it doesn't.
+ * string, in a set of bounded blobs when it doesn't — except that a blob
+ * carrying only one part (a source file's coverage, a test-file record or the
+ * module graph) can weigh over the cap, since that part can't be split below
+ * itself and the blob's wrapper counts toward the cap too. A normal round that
+ * ends with at least as many blobs as it started with also stops the loop (see
+ * below), returning its own set for the final merge to union again.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is
@@ -791,7 +805,9 @@ export async function reduceBlobsInBatches(opts) {
 		const roundDir = path.join(scratchDir, `round-${round}`);
 		await fs.mkdir(roundDir, { recursive: true });
 		const groups = finalRound ? [current] : chunk(current, batchSize);
-		log(`🧩 Merge round ${round}: ${current.length} blobs → ${groups.length} (batches of up to ${batchSize})`);
+		log(
+			`🧩 Merge round ${round}: ${current.length} blobs in ${groups.length} batch${groups.length === 1 ? "" : "es"} (up to ${batchSize} blobs per batch)`
+		);
 
 		const outputs = [];
 		let merged = 0;
@@ -823,10 +839,10 @@ export async function reduceBlobsInBatches(opts) {
 		if (previousDir) await fs.rm(previousDir, { recursive: true, force: true });
 		previousDir = roundDir;
 
-		// The final round's set is the result. A normal round that ends with as
-		// many blobs as it started with has hit the cap's floor — every blob is
-		// already as large as one output may be — so stop there instead of
-		// merging the same bytes again forever.
+		// The final round's set is the result. A normal round that ends with at
+		// least as many blobs as it started with can't shrink the set by
+		// merging again — the same blobs would end the same way — so stop there
+		// instead of merging the same characters again forever.
 		if (finalRound || outputs.length >= current.length) {
 			return { ok: true, dir: roundDir, rounds: round, count: outputs.length };
 		}

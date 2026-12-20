@@ -56,10 +56,9 @@ function integer(flag, value) {
 /**
  * Read `--split`'s value: a whole number of characters ≥ 0. An empty value
  * (`--split=`) would read as `Number("") === 0` — splitting off, #228 back —
- * and a negative one would be silently ignored by the resolver, so both are
- * rejected here. `--worst`, `--batch` and `--heap` keep the shared
- * {@link integer} reading, whose `Number("") === 0` is their documented
- * behavior.
+ * and a negative one is ignored by the resolver with a warning on stderr, so
+ * both are rejected here. `--worst`, `--batch` and `--heap` keep the shared
+ * {@link integer} reading, under which an empty value reads as `0`.
  * @param {string} flag
  * @param {string|undefined} value
  * @returns {number}

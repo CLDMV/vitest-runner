@@ -133,6 +133,54 @@ describe("the mergeBatchSize deprecation warning", () => {
 		expect(deprecations).toHaveLength(1);
 	}, 300_000);
 
+	it("a given mergeBatchSize still batches when merge.batch is absent", async () => {
+		const { run } = await freshRunner();
+		const result = await run({
+			cwd: FIXTURE,
+			testDir: path.join(FIXTURE, "cases"),
+			vitestConfig: CONFIG,
+			vitestArgs: ["--coverage"],
+			mergeBatchSize: 2,
+			json: true,
+			workers: 1,
+			fsModuleCachePath: false,
+			scratchDir: path.join(WORK, "alias-batches", "scratch")
+		});
+		// The deprecated alias is what batching is keyed from when merge.batch
+		// is absent: the reduction ran over the fixture's blobs (with the alias
+		// ignored, the default 50 leaves them unbatched and no "Reduced" line
+		// is printed). Without a split cap the union fits one blob, so "to 1"
+		// is the expected end.
+		const output = /** @type {any} */ (result).merge.output;
+		const match = /Reduced (\d+) blobs to (\d+) in (\d+) round/.exec(output ?? "");
+		expect(match).not.toBeNull();
+		expect(Number(/** @type {RegExpExecArray} */ (match)[3])).toBeGreaterThan(0);
+	}, 300_000);
+
+	it("falls back to console.warn when process.emitWarning is unavailable", async () => {
+		const { run } = await freshRunner();
+		const originalEmitWarning = process.emitWarning;
+		const originalWarn = console.warn;
+		/** @type {unknown[][]} */
+		const warned = [];
+		console.warn = (...args) => warned.push(args);
+		process.emitWarning = undefined;
+		try {
+			await run({
+				cwd: PKG_ROOT,
+				testDir: path.join(WORK, "empty"),
+				vitestConfig: CONFIG,
+				mergeBatchSize: 2,
+				json: true
+			});
+		} finally {
+			process.emitWarning = originalEmitWarning;
+			console.warn = originalWarn;
+		}
+		expect(warned).toHaveLength(1);
+		expect(String(warned[0][0])).toContain("merge: { batch }");
+	}, 60_000);
+
 	it("--merge-batch-size through the bin never warns (the bin forwards merge.batch)", () => {
 		const result = spawnSync(process.execPath, [BIN, "--json", "--coverage", "--config", CONFIG, "--merge-batch-size", "50", "cases"], {
 			cwd: FIXTURE,

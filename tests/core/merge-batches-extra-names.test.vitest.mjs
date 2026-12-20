@@ -15,7 +15,7 @@
 
 /**
  * @fileoverview The extra blobs a spread merge writes are named after the
- * output's own extension — `x.json` gets `x.json-2.json`, not `x.json-2.blob`.
+ * output's own extension — `x.json` gets `x-2.json`, not `x-2.blob`.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
