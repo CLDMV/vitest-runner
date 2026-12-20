@@ -152,8 +152,8 @@ export function resolveMergeBatchSize(value, env = process.env) {
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
  * would read as `0` — splitting off). Every ignored candidate is reported on
  * stderr as it is skipped, naming its source (the merge split option —
- * `merge.split` / `--merge-split` / `merge --split` — or the environment
- * variable), and
+ * `merge.split` / `runMergeReports`'s `split` / `--merge-split` /
+ * `merge --split` — or the environment variable), and
  * when nothing valid is left the default is reported too, so a typo can't
  * quietly un-cap the merge.
  *
@@ -167,7 +167,7 @@ export function resolveMergeBatchSize(value, env = process.env) {
 export function resolveMergeSplit(value, env = process.env) {
 	/** @type {{ value: string|number|undefined, source: string }[]} */
 	const candidates = [
-		{ value, source: "the merge split option (merge.split / --merge-split / merge --split)" },
+		{ value, source: "the merge split option (merge.split / runMergeReports { split } / --merge-split / merge --split)" },
 		{ value: env[MERGE_SPLIT_ENV], source: `the environment variable ${MERGE_SPLIT_ENV}` }
 	];
 	/** @type {boolean} */

@@ -39,8 +39,8 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
  * would read as `0` — splitting off). Every ignored candidate is reported on
  * stderr as it is skipped, naming its source (the merge split option —
- * `merge.split` / `--merge-split` / `merge --split` — or the environment
- * variable), and
+ * `merge.split` / `runMergeReports`'s `split` / `--merge-split` /
+ * `merge --split` — or the environment variable), and
  * when nothing valid is left the default is reported too, so a typo can't
  * quietly un-cap the merge.
  *

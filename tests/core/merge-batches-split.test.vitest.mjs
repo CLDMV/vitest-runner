@@ -844,7 +844,7 @@ describe("resolveMergeSplit", () => {
 			expect(resolveMergeSplit("abc", {})).toBe(256 * 1024 * 1024);
 		});
 		expect(errors).toHaveLength(2);
-		expect(errors[0]).toContain("the merge split option (merge.split / --merge-split / merge --split)");
+		expect(errors[0]).toContain("the merge split option (merge.split / runMergeReports { split } / --merge-split / merge --split)");
 		expect(errors[0]).toContain("abc");
 		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT");
 		expect(errors[1]).toContain("using the default split cap 268435456");
@@ -854,7 +854,7 @@ describe("resolveMergeSplit", () => {
 			expect(resolveMergeSplit("abc", { VITEST_MERGE_SPLIT: "-3" })).toBe(256 * 1024 * 1024);
 		});
 		expect(errors).toHaveLength(3);
-		expect(errors[0]).toContain("the merge split option (merge.split / --merge-split / merge --split)");
+		expect(errors[0]).toContain("the merge split option (merge.split / runMergeReports { split } / --merge-split / merge --split)");
 		expect(errors[0]).toContain("abc");
 		expect(errors[1]).toContain("environment variable VITEST_MERGE_SPLIT");
 		expect(errors[1]).toContain("-3");
