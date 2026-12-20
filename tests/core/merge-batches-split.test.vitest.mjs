@@ -28,8 +28,9 @@
  * the string limit, but with each 10-blob round still under it, so the failure
  * lands exactly where the incident did: the final round's single
  * serialization. Only the `runMergeReports` row runs end to end on real
- * fixture blobs and the real `vitest --mergeReports`; the rest pin the split
- * behavior on synthetic blobs through `reduceBlobFiles`: the cap's unit
+ * fixture blobs and the real `vitest --mergeReports`; the other merge rows
+ * use synthetic blobs and call the reducers directly. They pin: the cap's
+ * unit
  * (characters, UTF-16 code units, not bytes), the post-serialize size check
  * that re-splits a blob whose parts only weigh over the cap together (pinned
  * against 20,000 tiny records), the parts that end up alone in their own blob,
