@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/utils/resolve.d.mts
+ *	@Date: 2026-02-24T22:33:55-08:00 (1772001235)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-19T18:01:20-08:00 (1797732080)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * Resolve the absolute path of a binary shipped with an npm package.
  *
  * The `require` instance is rooted at `cwd` so the package is found in the

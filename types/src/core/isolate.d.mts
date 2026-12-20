@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/core/isolate.d.mts
+ *	@Date: 2026-11-21T12:11:37-08:00 (1795291897)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-19T18:01:15-08:00 (1797732075)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * The isolation mode: the `isolate` option when given, otherwise `CLDMV_TEST_ISOLATE` (`1` is
  * on, `force` is forced, anything else is off).
  *
