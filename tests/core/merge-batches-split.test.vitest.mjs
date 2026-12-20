@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T10:53:38-08:00 (1797792818)
+ *	@Last modified time: 2026-12-20T11:45:23-08:00 (1797795923)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -24,9 +24,9 @@
  * `split` by spreading the merged content over several blobs, and the
  * final `vitest --mergeReports` runs over that set.
  *
- * The big test here synthesizes ~590 MB of coverage across 20 blobs — past
- * the string limit, but with each 10-blob round still under it, so the failure
- * lands exactly where the incident did: the final round's single
+ * The big test here synthesizes a union of coverage across 20 blobs that is
+ * past the string limit in total, while each 10-blob round stays under it, so
+ * the failure lands exactly where the incident did: the final round's single
  * serialization. Only the `runMergeReports` row runs end to end on real
  * fixture blobs and the real `vitest --mergeReports`; the other merge rows
  * use synthetic blobs and call the reducers directly. They pin: the cap's
@@ -65,9 +65,8 @@ const flatted = createRequire(path.join(PKG_ROOT, "package.json"))("flatted");
 /** @type {{ createCoverageMap: Function } | null} */
 let libCoverage;
 
-// ~590 MB of coverage in total: past V8's ~512M-character string limit, while
-// each 10-blob round (~295 MB) stays under it — the incident's exact shape,
-// at the smallest union that still is past the limit.
+// The union of coverage is past V8's ~512M-character string limit in total,
+// while each 10-blob round stays under it — the incident's exact shape.
 const BLOBS = 20;
 const STATEMENTS = 240_000;
 /** Serialized size of one synthetic blob's coverage, measured, not assumed. */
@@ -261,7 +260,7 @@ describe("reduceBlobsInBatches — union past the string limit (#228)", () => {
 	}, 900_000);
 });
 
-describe("reduceBlobsInBatches — every blob under the cap when no part alone is", () => {
+describe("reduceBlobsInBatches — every blob under the cap when no part alone is over it", () => {
 	it("a large module graph and a large source file don't share a blob over the cap", async () => {
 		const split = 1024 * 1024;
 		// A module graph whose serialized form alone weighs about as much as a
@@ -554,6 +553,56 @@ describe("reduceBlobsInBatches — split knob", () => {
 	}, 300_000);
 });
 
+describe("reduceBlobsInBatches — a lone leftover input is copied through unchanged", () => {
+	it("an over-cap multi-part blob rides a non-final round as its own bytes", async () => {
+		const split = 4096;
+		const packTarget = split * 0.75;
+		const dir = path.join(WORK, "lone-leftover", "blobs");
+		const source = (/** @type {number} */ i) => `/${"x".repeat(1100)}-${i}.mjs`;
+		// Two blobs whose coverage parts weigh past the pack target together:
+		// their batch's helper spreads the pair over two blobs. The third blob
+		// carries two coverage parts that weigh past the cap together — over
+		// the cap, and more than one part, so a helper run would re-serialize
+		// and spread it too. In a non-final round the third blob is the only
+		// input left in its batch, so it is copied through unchanged.
+		const record = (/** @type {number} */ i) => syntheticFileCoverage(source(i), 1);
+		const inputs = [
+			await writeBlob(dir, "0.blob", { coverage: { [source(0)]: record(0) } }),
+			await writeBlob(dir, "1.blob", { coverage: { [source(1)]: record(1) } }),
+			await writeBlob(dir, "2.blob", { coverage: { [source(2)]: record(2), [source(3)]: record(3) } })
+		];
+		const partChars = flatted.stringify({ [source(0)]: record(0) }).length;
+		expect(2 * partChars).toBeGreaterThan(packTarget);
+		const thirdContent = await fs.readFile(inputs[2], "utf-8");
+		expect(thirdContent.length).toBeGreaterThan(split);
+
+		const result = await reduceBlobsInBatches({
+			blobFiles: inputs,
+			scratchDir: path.join(WORK, "lone-leftover", "scratch"),
+			batchSize: 2,
+			split,
+			vitestDir: vitestPkg.dir,
+			vitestVersion: vitestPkg.version,
+			cwd: PKG_ROOT,
+			maxOldSpaceMb: 2048
+		});
+		// The first batch spread into two blobs, so the round ended with three
+		// — no progress — and its set is the result, the copied third blob
+		// included.
+		expect(result).toMatchObject({ ok: true, rounds: 1, count: 3 });
+		const outDir = /** @type {string} */ (result.dir);
+		const outputs = (await fs.readdir(outDir)).sort().map((n) => path.join(outDir, n));
+		expect(outputs).toHaveLength(3);
+		// The third blob's output is byte-identical to its input, however far
+		// over the cap it weighs: the copy is the pass-through the final merge
+		// unions again.
+		const outputContents = await Promise.all(outputs.map((file) => fs.readFile(file, "utf-8")));
+		expect(outputContents).toContain(thirdContent);
+		const copied = outputContents.find((content) => content === thirdContent);
+		expect(/** @type {string} */ (copied).length).toBeGreaterThan(split);
+	}, 60_000);
+});
+
 describe("reduceBlobFiles — the cap's unit, its post-write check, and what rides alone", () => {
 	it("the cap counts characters: a non-ASCII path fits under it while its bytes don't", async () => {
 		const split = 4096;
@@ -594,13 +643,55 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 		expect(normalizeBlob(/** @type {unknown[]} */ (union))).toEqual(normalizeBlob(/** @type {unknown[]} */ (expected)));
 	});
 
-	it("long paths weigh past the pack target with their keys counted, so they don't share one blob", async () => {
+	it("small non-ASCII parts fit one blob by characters but not by bytes", async () => {
+		const split = 4096;
+		const packTarget = split * 0.75;
+		const dir = path.join(WORK, "non-ascii-packed", "blobs");
+		const source = (/** @type {number} */ i) => `/${"ü".repeat(550)}-${i}.mjs`;
+		const record = (/** @type {number} */ i) => syntheticFileCoverage(source(i), 1);
+		// Two coverage parts. Measured in characters (UTF-16 code units), with
+		// their keys, they fit the pack target together, so the packer puts
+		// both — and the tiny module-graph rider — on one blob. Measured in
+		// bytes (each ü is two UTF-8 bytes on disk), they weigh past it: a
+		// byte-measuring packer would spread them over two blobs.
+		const charSizes = [0, 1].map((i) => flatted.stringify({ [source(i)]: record(i) }).length);
+		const byteSizes = [0, 1].map((i) => Buffer.byteLength(flatted.stringify({ [source(i)]: record(i) })));
+		expect(charSizes[0] + charSizes[1]).toBeLessThanOrEqual(packTarget);
+		expect(byteSizes[0] + byteSizes[1]).toBeGreaterThan(packTarget);
+		const inputs = [
+			await writeBlob(dir, "0.blob", { coverage: { [source(0)]: record(0) } }),
+			await writeBlob(dir, "1.blob", { coverage: { [source(1)]: record(1) } })
+		];
+		const { outputs } = await reduceBlobFiles({
+			inputs,
+			output: path.join(WORK, "non-ascii-packed", "merged.blob"),
+			expectedVersion: vitestPkg.version,
+			flatted,
+			libCoverage,
+			split
+		});
+		// One blob by characters; a byte-measuring packer ends with more.
+		expect(outputs).toHaveLength(1);
+	});
+
+	it("long paths weigh past the pack target together, so they end in two blobs, each under the cap", async () => {
 		const split = 128 * 1024;
+		const packTarget = split * 0.75;
 		const dir = path.join(WORK, "long-paths", "blobs");
 		const source = (/** @type {number} */ i) => `/${"s".repeat(13990)}-${i}.mjs`;
 		const inputs = [];
 		for (let i = 0; i < 5; i++)
 			inputs.push(await writeBlob(dir, `${i}.blob`, { coverage: { [source(i)]: syntheticFileCoverage(source(i), 10) } }));
+		// A part is the record under the key it rides in, so each of the five
+		// ~14,000-character paths measures about twice the record alone.
+		// Three such parts fit the pack target together and four don't, so
+		// five paths don't end packed onto one blob whose weight only shows
+		// once serialized: they end in exactly two blobs, every one under the
+		// cap. (What the key contributes to a part's measured size is pinned
+		// by merge-batches-key-measure.test.vitest.mjs.)
+		const partChars = flatted.stringify({ [source(0)]: syntheticFileCoverage(source(0), 10) }).length;
+		expect(3 * partChars).toBeLessThanOrEqual(packTarget);
+		expect(4 * partChars).toBeGreaterThan(packTarget);
 		const { outputs } = await reduceBlobFiles({
 			inputs,
 			output: path.join(WORK, "long-paths", "merged.blob"),
@@ -609,13 +700,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			libCoverage,
 			split
 		});
-		// A part is measured with the key its record rides under — the key
-		// repeats the path, so five ~14000-character paths weigh past the pack
-		// target together: the packer spreads them over several blobs, each
-		// under the cap, instead of packing five of them into one blob that
-		// only shows its weight once serialized.
-		expect(outputs.length).toBeGreaterThanOrEqual(2);
-		expect(outputs.length).toBeLessThanOrEqual(5);
+		expect(outputs).toHaveLength(2);
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
 			expect(content.length).toBeLessThanOrEqual(split);

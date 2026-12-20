@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:46-08:00 (1797755806)
+ *	@Last modified time: 2026-12-20T11:45:23-08:00 (1797795923)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -87,8 +87,9 @@ describe("the split cap reaches the merge on every path", () => {
 			cwd: FIXTURE,
 			testDir: path.join(FIXTURE, "cases"),
 			vitestConfig: CONFIG,
-			vitestArgs: ["--coverage"],
+			vitestArgs: ["--coverage", `--coverage.reportsDirectory=${path.join(WORK, "run", "coverage")}`],
 			merge: { batch: 2, split: 4096 },
+			blobsDir: path.join(WORK, "run", "blobs"),
 			json: true,
 			workers: 1,
 			fsModuleCachePath: false,
@@ -108,6 +109,7 @@ describe("the split cap reaches the merge on every path", () => {
 			batch: 2,
 			split: 4096,
 			index: false,
+			args: [`--coverage.reportsDirectory=${path.join(WORK, "merge", "coverage")}`],
 			json: true
 		});
 		const reduced = reducedTo(/** @type {any} */ (result).merge.output);
@@ -149,7 +151,10 @@ describe("the split cap reaches the merge on every path", () => {
 				"4096",
 				"--blobs-dir",
 				blobsDir,
-				"cases"
+				// `cases` before any --coverage.x=y flag: a bare token after a
+				// passthrough flag is read as that flag's value.
+				"cases",
+				`--coverage.reportsDirectory=${path.join(WORK, "bin", "coverage")}`
 			],
 			{ cwd: FIXTURE, encoding: "utf8", env: { ...process.env } }
 		);
@@ -163,11 +168,22 @@ describe("the split cap reaches the merge on every path", () => {
 	it("--split through the bin's merge subcommand reaches the reduction", async () => {
 		const shardOne = await makeFixtureBlobs("bin-merge-shard-1", path.join(FIXTURE, "cases"), { shard: "1/2" });
 		const shardTwo = await makeFixtureBlobs("bin-merge-shard-2", path.join(FIXTURE, "cases"), { shard: "2/2" });
-		const result = spawnSync(process.execPath, [BIN, "merge", shardOne, shardTwo, "--batch", "2", "--split", "4096", "--json"], {
-			cwd: FIXTURE,
-			encoding: "utf8",
-			env: { ...process.env }
-		});
+		const result = spawnSync(
+			process.execPath,
+			[
+				BIN,
+				"merge",
+				shardOne,
+				shardTwo,
+				"--batch",
+				"2",
+				"--split",
+				"4096",
+				`--coverage.reportsDirectory=${path.join(WORK, "bin-merge", "coverage")}`,
+				"--json"
+			],
+			{ cwd: FIXTURE, encoding: "utf8", env: { ...process.env } }
+		);
 		expect(result.status).toBe(0);
 		const json = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
 		const reduced = reducedTo(/** @type {{ merge: { output: string } }} */ (json).merge.output);

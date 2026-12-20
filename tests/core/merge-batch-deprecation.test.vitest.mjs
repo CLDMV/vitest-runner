@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:45-08:00 (1797755805)
+ *	@Last modified time: 2026-12-20T11:45:23-08:00 (1797795923)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -17,8 +17,9 @@
  * @fileoverview The deprecated `mergeBatchSize` alias warns once per process
  * with a `DeprecationWarning` (code `CLDMV_VITEST_RUNNER_MERGE_BATCH_SIZE`)
  * pointing at `merge: { batch }`; `merge.batch` never warns and wins when both
- * are given; and the CLI's `--merge-batch-size` never warns, because the bin
- * forwards it as `merge.batch` rather than through the alias.
+ * are given; the `VITEST_MERGE_BATCH_SIZE` environment variable never warns;
+ * and the CLI's `--merge-batch-size` never warns, because the bin forwards it
+ * as `merge.batch` rather than through the alias.
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
@@ -114,9 +115,10 @@ describe("the mergeBatchSize deprecation warning", () => {
 				cwd: FIXTURE,
 				testDir: path.join(FIXTURE, "cases"),
 				vitestConfig: CONFIG,
-				vitestArgs: ["--coverage"],
+				vitestArgs: ["--coverage", `--coverage.reportsDirectory=${path.join(WORK, "both", "coverage")}`],
 				merge: { batch: 2, split: 4096 },
 				mergeBatchSize: 50,
+				blobsDir: path.join(WORK, "both", "blobs"),
 				json: true,
 				workers: 1,
 				fsModuleCachePath: false,
@@ -139,9 +141,10 @@ describe("the mergeBatchSize deprecation warning", () => {
 			cwd: FIXTURE,
 			testDir: path.join(FIXTURE, "cases"),
 			vitestConfig: CONFIG,
-			vitestArgs: ["--coverage"],
+			vitestArgs: ["--coverage", `--coverage.reportsDirectory=${path.join(WORK, "alias-batches", "coverage")}`],
 			merge: {},
 			mergeBatchSize: 2,
+			blobsDir: path.join(WORK, "alias-batches", "blobs"),
 			json: true,
 			workers: 1,
 			fsModuleCachePath: false,
@@ -184,14 +187,50 @@ describe("the mergeBatchSize deprecation warning", () => {
 	}, 60_000);
 
 	it("--merge-batch-size through the bin never warns (the bin forwards merge.batch)", () => {
-		const result = spawnSync(process.execPath, [BIN, "--json", "--coverage", "--config", CONFIG, "--merge-batch-size", "50", "cases"], {
-			cwd: FIXTURE,
-			encoding: "utf8",
-			env: { ...process.env }
-		});
+		const result = spawnSync(
+			process.execPath,
+			[
+				BIN,
+				"--json",
+				"--coverage",
+				"--config",
+				CONFIG,
+				"--merge-batch-size",
+				"50",
+				// `cases` before any --coverage.x=y flag: a bare token after a
+				// passthrough flag is read as that flag's value.
+				"cases",
+				"--blobs-dir",
+				path.join(WORK, "bin", "blobs"),
+				`--coverage.reportsDirectory=${path.join(WORK, "bin", "coverage")}`
+			],
+			{ cwd: FIXTURE, encoding: "utf8", env: { ...process.env } }
+		);
 		expect(result.status).toBe(0);
 		expect(result.stderr).not.toContain("DeprecationWarning");
 		expect(result.stderr).not.toContain("CLDMV_VITEST_RUNNER_MERGE_BATCH_SIZE");
 		expect(result.stderr).not.toContain("deprecated");
 	}, 300_000);
+
+	it("VITEST_MERGE_BATCH_SIZE never warns (only the deprecated option does)", async () => {
+		const { run } = await freshRunner();
+		const original = process.env.VITEST_MERGE_BATCH_SIZE;
+		process.env.VITEST_MERGE_BATCH_SIZE = "2";
+		try {
+			const warnings = await collectWarnings(() =>
+				run({
+					cwd: PKG_ROOT,
+					testDir: path.join(WORK, "empty"),
+					vitestConfig: CONFIG,
+					json: true
+				})
+			);
+			// The env var is a documented source for the batch size, not the
+			// deprecated alias: it sets the same `merge.batch` and never warns.
+			expect(warnings.filter((w) => w.code === "CLDMV_VITEST_RUNNER_MERGE_BATCH_SIZE")).toHaveLength(0);
+		} finally {
+			if (original === undefined) delete process.env.VITEST_MERGE_BATCH_SIZE;
+			else process.env.VITEST_MERGE_BATCH_SIZE = original;
+		}
+	}, 60_000);
 });

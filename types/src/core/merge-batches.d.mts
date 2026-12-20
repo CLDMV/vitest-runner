@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T10:53:36-08:00 (1797792816)
+ *	@Last modified time: 2026-12-20T11:45:23-08:00 (1797795923)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -173,9 +173,10 @@ export function chunk<T>(items: T[], size: number): T[][];
  * leave the final `vitest --mergeReports` parsing up to `batchSize`
  * whole-include-set coverage maps at once, which is what runs a large suite
  * out of memory. The last round takes every blob that's left and its helper
- * spreads the union over as many blobs as the `split` cap requires
- * (#228), so the loop always ends: in one blob when the union fits one
- * string, in a set of bounded blobs when it doesn't — except that a blob
+ * packs the union into blobs aimed at about three quarters of the `split` cap
+ * (PACK_TARGET_RATIO), so a union near the cap can end in more than one blob
+ * (#228): the loop always ends in one blob when the union fits one, in a set
+ * of bounded blobs when it doesn't — except that a blob
  * carrying only one part (a source file's coverage, a test-file record or the
  * module graph) can weigh over the cap, since that part can't be split below
  * itself and the blob's wrapper counts toward the cap too. A normal round that

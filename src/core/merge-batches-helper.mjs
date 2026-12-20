@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
+ *	@Last modified time: 2026-12-20T11:45:23-08:00 (1797795923)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -39,7 +39,8 @@ import {
 /**
  * Print the result as the last stdout line, wait for the pipe to take it, then
  * exit. `process.exit` right after a bare write can truncate the line — the
- * caller would then see no `outputs` and drop every spread blob but the first.
+ * caller would then see no result and fail the batch, since a zero exit
+ * without a result is reported as a failure (see `runReduceHelper`).
  * @param {Record<string, unknown>} payload
  * @param {number} code
  * @returns {Promise<never>}
