@@ -650,11 +650,9 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 		const source = (/** @type {number} */ i) => `/${"ü".repeat(550)}-${i}.mjs`;
 		const record = (/** @type {number} */ i) => syntheticFileCoverage(source(i), 1);
 		// Two coverage parts whose total, in characters (UTF-16 code units)
-		// with their keys, is under the pack target, while in bytes (each ü is
-		// two UTF-8 bytes on disk) it is past it. The fast path and the cap
-		// check count characters, so the merge writes one blob; counting
-		// bytes would send it down the split path and spread the parts over
-		// two.
+		// with their keys, is under the cap, while in bytes (each ü is two
+		// UTF-8 bytes on disk) it is past it. The cap checks count
+		// characters, so the merge writes one blob.
 		const charSizes = [0, 1].map((i) => flatted.stringify({ [source(i)]: record(i) }).length);
 		const byteSizes = [0, 1].map((i) => Buffer.byteLength(flatted.stringify({ [source(i)]: record(i) })));
 		expect(charSizes[0] + charSizes[1]).toBeLessThanOrEqual(packTarget);
@@ -671,7 +669,7 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 			libCoverage,
 			split
 		});
-		// One blob by characters; counting bytes would spread it over two.
+		// One blob: the cap checks count characters.
 		expect(outputs).toHaveLength(1);
 	});
 
