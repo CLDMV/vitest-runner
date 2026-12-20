@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:05-08:00 (1797732065)
+ *	@Last modified time: 2026-12-20T10:53:35-08:00 (1797792815)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -85,9 +85,13 @@ export type ParsedArgs = {
      */
     mergeHeapMb: number | undefined;
     /**
-     * - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined.
+     * - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined. The bin forwards it as `run()`'s `merge.batch`.
      */
     mergeBatchSize: number | undefined;
+    /**
+     * - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (`--merge-split <n>`; `0` = never split), or undefined. The bin forwards it as `run()`'s `merge.split`.
+     */
+    mergeSplit: number | undefined;
     /**
      * - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
      */

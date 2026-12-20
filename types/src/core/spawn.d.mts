@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:18-08:00 (1797732078)
+ *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -71,22 +71,37 @@ export function runVitestDirect(opts: SpawnBaseOptions & {
  * using `vitest --mergeReports`.
  *
  * When `blobsDir` holds more blobs than `batchSize`, the blobs are first reduced
- * in rounds to a single blob (each batch merged into one blob in its own helper
+ * in rounds until every blob fits one batch (each batch merged in its own helper
  * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
- * holds one coverage map. At or below `batchSize` nothing changes. The
- * reduction's files live under `scratchDir` and are removed on every exit path.
- * If the installed vitest or the blobs don't have the supported layout, the run
+ * parses each source file's coverage once (a non-final round that makes no
+ * progress returns its own set, where a source file's coverage can appear in
+ * several blobs; the final merge unions them again, so the report is the same).
+ * Every blob the reduction merges is capped at
+ * `split` (characters, UTF-16 code units of the serialized JSON): a batch
+ * whose union doesn't fit one string is spread over several blobs, so the merge
+ * can't die on V8's max string length (#228) — unless the one blob carrying
+ * only that part (a source file's coverage, a test-file record or the whole
+ * module graph) weighs more than the cap with it: that part can't be split
+ * below itself, and the blob's wrapper counts toward the cap too, so a part
+ * measuring just under the cap can still push its lone-part blob over it.
+ * (A non-final round copies a leftover single input through unchanged, so a
+ * blob vitest wrote over the cap can pass through it; the final merge unions
+ * the set again.) At or below `batchSize` nothing changes. The reduction's
+ * files live under `scratchDir` and are removed on every exit path. If the
+ * installed vitest or the blobs don't have the supported layout, the run
  * falls back to merging all blobs in one process and says so. Any other batch
- * failure (a helper out of memory, say) fails the merge with the helper's error:
- * merging everything in one process would only run out of memory too.
+ * failure (a helper out of
+ * memory, say) fails the merge with the helper's error: merging everything in
+ * one process would only run out of memory too.
  *
  * Each merged batch prints a progress line as it finishes, so a long merge keeps
  * writing output for stall watchdogs: to stdout, or to stderr with `quietOutput`
  * (whose stdout is kept for the merge report).
  *
  * @param {string} blobsDir - Directory containing the `.blob` files to merge.
- * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
+ * @param {SpawnBaseOptions & { extraCoverageArgs?: string[], extraArgs?: string[], quietOutput?: boolean, batchSize?: number, split?: number, scratchDir?: string, extraEnv?: Record<string, string> }} opts
  *   `batchSize` defaults to `VITEST_MERGE_BATCH_SIZE` or 50 (`0` = never batch).
+ *   `split` defaults to `VITEST_MERGE_SPLIT` or 268435456 characters (`0` = never split); see core/merge-batches.mjs.
  *   `scratchDir` defaults to a directory next to `blobsDir`.
  * @returns {Promise<{ exitCode: number, output: string }>}
  * @example
@@ -100,6 +115,7 @@ export function runMergeReports(blobsDir: string, opts: SpawnBaseOptions & {
     extraArgs?: string[];
     quietOutput?: boolean;
     batchSize?: number;
+    split?: number;
     scratchDir?: string;
     extraEnv?: Record<string, string>;
 }): Promise<{

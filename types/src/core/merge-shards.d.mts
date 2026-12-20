@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:17-08:00 (1797732077)
+ *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -135,13 +135,17 @@ export type MergeOptions = {
         paths?: "table" | "full";
     } | false;
     /**
-     * - Merge batch size (see `run()`'s `mergeBatchSize`).
+     * - Merge batch size (see `run()`'s `merge.batch`).
      */
     batch?: number;
     /**
      * - `--max-old-space-size` in MB for the merge processes. Defaults to `VITEST_MERGE_HEAP_MB`, else `VITEST_HEAP_MB`, as in `run()`.
      */
     heap?: number;
+    /**
+     * - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (see `run()`'s `merge.split`).
+     */
+    split?: number;
     /**
      * - Return a JSON report instead of printing.
      */

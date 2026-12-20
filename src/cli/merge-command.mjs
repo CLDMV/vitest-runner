@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T18:01:08-08:00 (1797732068)
+ *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -33,6 +33,7 @@ import { check, merge } from "../index.mjs";
  * @property {string|undefined} paths - `--index-paths <table|full>`.
  * @property {number|undefined} batch - `--batch <n>`.
  * @property {number|undefined} heap - `--heap <mb>`.
+ * @property {number|undefined} split - `--split <characters>`; serialized characters (UTF-16 code units) a merged coverage blob may weigh.
  * @property {string|undefined} config - `--config <path>`.
  * @property {boolean} json - `--json`.
  * @property {boolean} help - `--help` / `-h`.
@@ -49,6 +50,23 @@ function integer(flag, value) {
 	const n = Number(value);
 	if (value === undefined || !Number.isInteger(n) || n < 0)
 		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number, got ${value}`);
+	return n;
+}
+
+/**
+ * Read `--split`'s value: a whole number of characters ≥ 0. An empty value
+ * (`--split=`) would read as `Number("") === 0` — splitting off, #228 back —
+ * and a negative one is ignored by the resolver with a warning on stderr, so
+ * both are rejected here. `--worst`, `--batch` and `--heap` keep the shared
+ * {@link integer} reading, under which an empty value reads as `0`.
+ * @param {string} flag
+ * @param {string|undefined} value
+ * @returns {number}
+ */
+function splitCharacters(flag, value) {
+	const n = Number(value);
+	if (value === undefined || !/^\d+$/.test(String(value).trim()) || !Number.isInteger(n) || n < 0)
+		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number of characters ≥ 0, got ${value}`);
 	return n;
 }
 
@@ -84,6 +102,7 @@ export function parseMergeArguments(argv) {
 		paths: undefined,
 		batch: undefined,
 		heap: undefined,
+		split: undefined,
 		config: undefined,
 		json: false,
 		help: false,
@@ -105,6 +124,7 @@ export function parseMergeArguments(argv) {
 		else if (flag === "--index-paths") out.paths = required(flag, value());
 		else if (flag === "--batch") out.batch = integer(flag, value());
 		else if (flag === "--heap") out.heap = integer(flag, value());
+		else if (flag === "--split") out.split = splitCharacters(flag, value());
 		else if (flag === "--config") out.config = required(flag, value());
 		else if (arg === "--json") out.json = true;
 		else if (arg === "--help" || arg === "-h") out.help = true;
@@ -143,6 +163,10 @@ ${chalk.bold("OPTIONS:")}
   --index-paths <table|full>
   --batch <n>              Merge batch size (default: 50 or VITEST_MERGE_BATCH_SIZE; 0 = one merge)
   --heap <mb>              Heap limit for the merge processes (default: VITEST_MERGE_HEAP_MB, else VITEST_HEAP_MB)
+  --split <characters>     Serialized characters (UTF-16 code units of the JSON, roughly bytes for
+                           ASCII paths) a merged coverage blob may weigh (default: 268435456 or
+                           VITEST_MERGE_SPLIT; 0 = never split; below 4096 raised to it;
+                           above 419430400 lowered to it)
   --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable
   --json                   Print a JSON report instead
@@ -189,6 +213,7 @@ export async function runMergeCommand(argv) {
 				: false,
 			...(parsed.batch !== undefined && { batch: parsed.batch }),
 			...(parsed.heap !== undefined && parsed.heap > 0 && { heap: parsed.heap }),
+			...(parsed.split !== undefined && { split: parsed.split }),
 			...(parsed.config !== undefined && { config: parsed.config }),
 			args: parsed.args,
 			conditions: parsed.conditions,
