@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-19T12:45:02-08:00 (1797713102)
+ *	@Last modified time: 2026-12-20T10:53:38-08:00 (1797792818)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -15,8 +15,9 @@
 
 /**
  * @fileoverview Tests for `reduceBlobsInBatches`' helper-failure rows where the
- * helper exits 0: without writing a result, and with an unparseable last stdout
- * line. Split out of tests/core/merge-batches.test.vitest.mjs.
+ * helper exits 0 without a usable result: nothing on stdout, an unparseable
+ * last stdout line, a parseable line without outputs, and an empty outputs
+ * list. Split out of tests/core/merge-batches.test.vitest.mjs.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -98,10 +99,26 @@ describe("reduceBlobsInBatches — helper exits 0", () => {
 	});
 
 	it("fails a helper that exits 0 with an unparseable last stdout line", async () => {
-		const helperPath = await helper("exit0-garbage", `process.stderr.write("truncated mid-write\\n"); process.exit(0);`);
+		const helperPath = await helper("exit0-garbage", `process.stdout.write('{"ok":true,"outputs":["merged-1'); process.exit(0);`);
 		const result = await reduceBlobsInBatches({ ...(await baseOpts("exit0-garbage-scratch")), helperPath });
 		expect(result.ok).toBe(false);
 		expect(result.unsupported).toBe(false);
-		expect(result.message).toContain("truncated mid-write");
+		expect(result.message).toMatch(/without writing a result/);
+	});
+
+	it("fails a helper whose last stdout line parses but carries no result", async () => {
+		const helperPath = await helper("exit0-no-result", `process.stdout.write('{"ok":true}\\n'); process.exit(0);`);
+		const result = await reduceBlobsInBatches({ ...(await baseOpts("exit0-no-result-scratch")), helperPath });
+		expect(result.ok).toBe(false);
+		expect(result.unsupported).toBe(false);
+		expect(result.message).toMatch(/without writing a result/);
+	});
+
+	it("fails a helper whose result lists no outputs", async () => {
+		const helperPath = await helper("exit0-empty-outputs", `process.stdout.write('{"ok":true,"outputs":[]}\\n'); process.exit(0);`);
+		const result = await reduceBlobsInBatches({ ...(await baseOpts("exit0-empty-outputs-scratch")), helperPath });
+		expect(result.ok).toBe(false);
+		expect(result.unsupported).toBe(false);
+		expect(result.message).toMatch(/without writing a result/);
 	});
 });

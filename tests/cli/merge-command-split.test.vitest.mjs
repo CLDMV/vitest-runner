@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:45-08:00 (1797755805)
+ *	@Last modified time: 2026-12-20T10:53:37-08:00 (1797792817)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -34,6 +34,12 @@ describe("parseMergeArguments — --split", () => {
 		expect(() => parseMergeArguments(["--split", "abc"])).toThrow(TypeError);
 		expect(() => parseMergeArguments(["--split", "abc"])).toThrow(/whole number/);
 		expect(() => parseMergeArguments(["--split=1.5"])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split"])).toThrow(TypeError);
+	});
+	it("rejects non-decimal forms, which Number would read silently (0x1000 as 4096, 1e9 as 1000000000)", () => {
+		expect(() => parseMergeArguments(["--split=0x1000"])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split", "0b1000"])).toThrow(TypeError);
+		expect(() => parseMergeArguments(["--split", "1e9"])).toThrow(TypeError);
 	});
 	it("rejects an empty value, which Number would read as 0 — splitting off", () => {
 		expect(() => parseMergeArguments(["--split="])).toThrow(TypeError);

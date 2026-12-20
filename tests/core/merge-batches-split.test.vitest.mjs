@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:46-08:00 (1797755806)
+ *	@Last modified time: 2026-12-20T10:53:38-08:00 (1797792818)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -27,8 +27,9 @@
  * The big test here synthesizes ~590 MB of coverage across 20 blobs — past
  * the string limit, but with each 10-blob round still under it, so the failure
  * lands exactly where the incident did: the final round's single
- * serialization. The small tests pin the split behavior end to end against the
- * real fixture blobs and the real `vitest --mergeReports`: the cap's unit
+ * serialization. Only the `runMergeReports` row runs end to end on real
+ * fixture blobs and the real `vitest --mergeReports`; the rest pin the split
+ * behavior on synthetic blobs through `reduceBlobFiles`: the cap's unit
  * (characters, UTF-16 code units, not bytes), the post-serialize size check
  * that re-splits a blob whose parts only weigh over the cap together (pinned
  * against 20,000 tiny records), the parts that end up alone in their own blob,
@@ -328,10 +329,11 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 		const dir = path.join(WORK, "packed", "blobs");
 		// Four coverage parts of different sizes, written SMALLEST first: the
 		// packer sorts biggest first, so the parts must not arrive pre-sorted.
-		// The packer packs into 0.75 × the cap (PACK_TARGET_RATIO), so the cap
-		// below makes the pack target the sum of the biggest and third-biggest
-		// part: those two share one blob and the other two (with what rides
-		// along with them) the second — exactly 2 blobs, each under the cap.
+		// The packer packs into 0.75 × the cap (PACK_TARGET_RATIO), and the
+		// parts are measured with the key each record rides under — with it,
+		// the biggest and third-biggest together (248,009) just top the pack
+		// target (247,959), so they can't share a blob: the packer ends with
+		// {p0, p3} and {p1, p2} — exactly 2 blobs, each under the cap.
 		const statements = [1_200, 1_000, 800, 600];
 		const sources = statements.map((_, i) => `/synth/p${i}.mjs`);
 		const coverages = sources.map((source, i) => syntheticFileCoverage(source, statements[i]));
@@ -367,6 +369,18 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 			const content = await fs.readFile(file, "utf-8");
 			expect(content.length).toBeLessThanOrEqual(split);
 		}
+		// And the pairing is the measured-with-key one: the biggest part with
+		// the smallest, the two middle ones together.
+		const pairings = [];
+		for (const file of outputs) {
+			const blob = /** @type {unknown[]} */ (flatted.parse(await fs.readFile(file, "utf-8")));
+			pairings.push(
+				Object.keys(/** @type {Record<string, any>} */ (blob[3] ?? {}))
+					.sort()
+					.join(",")
+			);
+		}
+		expect(pairings.sort()).toEqual(["/synth/p0.mjs,/synth/p3.mjs", "/synth/p1.mjs,/synth/p2.mjs"]);
 
 		// The union over the outputs is the union over the inputs.
 		const seen = new Map();
@@ -753,11 +767,10 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 	it("falls through to the split path when the merged content outweighs its inputs' serialized size", async () => {
 		const split = 16 * 1024;
 		const dir = path.join(WORK, "fast-path", "blobs");
-		// Three coverage parts riding under long source-path keys. Each input
-		// blob is small — well under the pack target, the fast path's own
-		// condition — but the merged content is one re-serialization of all
-		// three records under their path keys, and that weight only shows once
-		// it is serialized.
+		// Three coverage parts. Each input blob is small — well under the pack
+		// target, the fast path's own condition — but the merged content is one
+		// re-serialization of everything, and it can weigh more than the
+		// inputs' serialized sizes summed.
 		const source = (/** @type {number} */ i) => `/${"x".repeat(500)}-${i}.mjs`;
 		const inputs = [];
 		for (let i = 0; i < 3; i++)
@@ -798,11 +811,12 @@ describe("reduceBlobFiles — the cap's unit, its post-write check, and what rid
 		const split = 2_000;
 		const dir = path.join(WORK, "fullest-bin", "blobs");
 		// Six test-file records whose measured sizes (1064, 685, 479, 281, 229,
-		// 204, plus the empty module graph's 2) leave the pack target at 1500
+		// 204, plus the empty module graph's 4) leave the pack target at 1500
 		// (0.75 × the cap). Filling the fullest bin still fits — best-fit
 		// decreasing — ends in 2 blobs: the 685/479/281 trio tops its bin at
-		// 1445, which leaves the 281-sized gap the 229/204 pair needs to share
-		// a bin with the 1064 record. Taking the first bin that fits instead
+		// 1445, and the 229/204 pair (433 together) doesn't fit in the 55 left,
+		// so it rides with the 1064 record (1497, no room left for the graph's
+		// 4, which joins the trio). Taking the first bin that fits instead
 		// parks the 281 on the 1064 record early and needs 3 blobs.
 		const sizes = [1064, 685, 479, 281, 229, 204];
 		const files = sizes.map((size) => "a".repeat(size - 4));
@@ -880,6 +894,10 @@ describe("resolveMergeSplit", () => {
 	it("reads VITEST_MERGE_SPLIT, and the option wins over it", () => {
 		expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "1048576" })).toBe(1048576);
 		expect(resolveMergeSplit(2_000_000, { VITEST_MERGE_SPLIT: "1048576" })).toBe(2_000_000);
+	});
+	it("reads hex and exponent forms through Number(), as the environment and the API are read", () => {
+		expect(resolveMergeSplit("0x1000", {})).toBe(4096);
+		expect(resolveMergeSplit(undefined, { VITEST_MERGE_SPLIT: "0x1000" })).toBe(4096);
 	});
 	it("treats 0 as off and raises tiny values to the floor", () => {
 		expect(resolveMergeSplit(0, {})).toBe(0);

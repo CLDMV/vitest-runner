@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
+ *	@Last modified time: 2026-12-20T10:53:36-08:00 (1797792816)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -36,8 +36,8 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  * which is what the runner did before #228. Other values are raised to
  * {@link MIN_MERGE_SPLIT} and lowered to {@link MAX_MERGE_SPLIT}, so a
  * cap can't bring back V8's max string length (#228). Non-integer and
- * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
- * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
+ * non-numeric values are ignored. An empty or whitespace-only value is
+ * treated as unset (`Number("")`
  * would read as `0` — splitting off). Every ignored candidate is reported on
  * stderr as it is skipped, naming its source (the merge split option —
  * `run()`'s `merge.split` / `merge({ split })` / `runMergeReports`'s
@@ -239,8 +239,8 @@ export const MERGE_BATCH_SIZE_ENV: "VITEST_MERGE_BATCH_SIZE";
  */
 export const DEFAULT_MERGE_SPLIT: number;
 /**
- * Floor for {@link resolveMergeSplit}, so a typo can't shatter every merge
- * into thousands of hairline blobs.
+ * Lowest split cap {@link resolveMergeSplit} accepts; smaller values are
+ * raised to it.
  */
 export const MIN_MERGE_SPLIT: 4096;
 /**

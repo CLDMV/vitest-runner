@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:46-08:00 (1797755806)
+ *	@Last modified time: 2026-12-20T10:53:38-08:00 (1797792818)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -18,8 +18,8 @@
  * source path's key — the key repeats the path, and a part whose blob alone
  * weighs more than the cap can only be recognized when that weight is counted.
  * Measured without the key (the old behavior), a lone part could exceed the
- * cap while measuring under it (record 3347 characters under a 1505-character
- * path serialized to a 4908-character blob), and key-blind packing kept parts
+ * cap while measuring under it (record 3347 characters under a 1,510-character
+ * path serialized to a 4,913-character blob), and key-blind packing kept parts
  * together that the measured-with-key budget splits.
  */
 
@@ -142,8 +142,8 @@ describe("parts are measured with the key their record rides under", () => {
 describe("a lone part whose own blob weighs more than the cap", () => {
 	it("is written over the cap as the one exception", async () => {
 		// The reproduced case: the record alone measures 3347 characters — under
-		// the 4096 cap — but serialized under its 1505-character path key the
-		// blob weighs about 4908. No cap can split a part below itself, so the
+		// the 4096 cap — but serialized under its 1,510-character path key the
+		// blob weighs 4,913. No cap can split a part below itself, so the
 		// blob is written over the cap and nothing else rides on it.
 		const split = 4096;
 		const dir = path.join(WORK, "lone-part", "blobs");

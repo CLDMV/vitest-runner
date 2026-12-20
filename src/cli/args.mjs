@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
+ *	@Last modified time: 2026-12-20T10:53:35-08:00 (1797792815)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -54,7 +54,7 @@
 import { parseShard } from "../core/shard.mjs";
 
 /**
- * Read a whole number of decimal characters for `--merge-split`. An empty value
+ * Read a whole number of characters, written in decimal, for `--merge-split`. An empty value
  * (`--merge-split=` or a bare `""`) would read as `Number("") === 0` — splitting
  * off — and a negative one is ignored by the resolver with a warning on stderr,
  * so both are rejected here, like any value that isn't a whole decimal number: hex,
