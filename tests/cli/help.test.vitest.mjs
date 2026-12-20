@@ -119,4 +119,15 @@ describe("showHelp", () => {
 		showHelp();
 		expect(output).toContain("--scratch-dir");
 	});
+
+	it("output states the merged-blob split cap's floor and ceiling", () => {
+		let output = "";
+		vi.spyOn(console, "log").mockImplementation((msg) => {
+			output = String(msg);
+		});
+		showHelp();
+		expect(output).toContain("--merge-split-bytes");
+		expect(output).toContain("below 4096 raised to it");
+		expect(output).toContain("above 419430400 lowered to it");
+	});
 });
