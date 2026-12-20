@@ -743,8 +743,7 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * out of memory. The last round takes every blob that's left and its helper
  * packs the union into blobs aimed at about three quarters of the `split` cap
  * (PACK_TARGET_RATIO), so a union near the cap can end in more than one blob
- * (#228): the loop always ends in one blob when the union fits one, in a set
- * of bounded blobs when it doesn't — except that a blob
+ * (#228), and every blob it writes stays under the cap — except that a blob
  * carrying only one part (a source file's coverage, a test-file record or the
  * module graph) can weigh over the cap, since that part can't be split below
  * itself and the blob's wrapper counts toward the cap too. A normal round that
