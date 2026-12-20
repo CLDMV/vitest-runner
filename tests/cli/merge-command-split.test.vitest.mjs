@@ -46,7 +46,12 @@ describe("parseMergeArguments — --split", () => {
 		expect(() => parseMergeArguments(["--split=-5"])).toThrow(TypeError);
 		expect(() => parseMergeArguments(["--split", "-5"])).toThrow(/whole number/);
 	});
-	it("documents --split in the merge help, with the ceiling", () => {
+	it("keeps --worst=, --batch= and --heap= parsing as 0 — the empty rejection is --split's alone", () => {
+		expect(parseMergeArguments(["--batch="]).batch).toBe(0);
+		expect(parseMergeArguments(["--worst="]).worst).toBe(0);
+		expect(parseMergeArguments(["--heap="]).heap).toBe(0);
+	});
+	it("documents --split in the merge help, with the floor and the ceiling", () => {
 		const logs = [];
 		const original = console.log;
 		console.log = (...args) => logs.push(args.join(" "));
@@ -57,8 +62,9 @@ describe("parseMergeArguments — --split", () => {
 		}
 		const help = logs.join("\n");
 		expect(help).toContain("--split <characters>");
-		// The ceiling the resolver lowers values to, as --merge-split-bytes and
-		// the README say.
-		expect(help).toContain("419430400");
+		// The floor the resolver raises values to and the ceiling it lowers
+		// them to, as --merge-split-bytes and the README say.
+		expect(help).toContain("below 4096 raised to it");
+		expect(help).toContain("above 419430400 lowered to it");
 	});
 });

@@ -21,7 +21,8 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  * cap can't bring back V8's max string length (#228). Non-integer and
  * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
- * would read as `0` — splitting off).
+ * would read as `0` — splitting off). An ignored value is reported on stderr
+ * with the default used, so a typo can't quietly un-cap the merge.
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
@@ -146,13 +147,14 @@ export function chunk<T>(items: T[], size: number): T[][];
  * there are more than `batchSize`.
  *
  * At or below `batchSize` nothing is merged and the blobs' own folder is
- * returned. Above it, rounds merge up to `batchSize` blobs into one blob each:
- * stopping there would leave the final `vitest --mergeReports` parsing up to
- * `batchSize` whole-include-set coverage maps at once, which is what runs a
- * large suite out of memory. The last round takes every blob that's left and
- * its helper spreads the union over as many blobs as the `splitBytes` cap
- * requires (#228), so the loop always ends: in one blob when the union fits
- * one string, in a set of bounded blobs when it doesn't.
+ * returned. Above it, rounds merge batches of up to `batchSize` blobs each, a
+ * batch's helper writing one or several blobs for it: stopping there would
+ * leave the final `vitest --mergeReports` parsing up to `batchSize`
+ * whole-include-set coverage maps at once, which is what runs a large suite
+ * out of memory. The last round takes every blob that's left and its helper
+ * spreads the union over as many blobs as the `splitBytes` cap requires
+ * (#228), so the loop always ends: in one blob when the union fits one
+ * string, in a set of bounded blobs when it doesn't.
  *
  * Every round writes its blobs to a fresh `round-<n>` directory under
  * `scratchDir` and removes the previous round's directory. `blobsDir` itself is

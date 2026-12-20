@@ -41,14 +41,30 @@ import { check, merge } from "../index.mjs";
  */
 
 /**
- * Read an integer option value. An empty value (`--split=`) would read as
- * `Number("") === 0` — splitting off — and a negative one would be silently
- * ignored by the resolver, so both are rejected here.
+ * Read an integer option value.
  * @param {string} flag
  * @param {string|undefined} value
  * @returns {number}
  */
 function integer(flag, value) {
+	const n = Number(value);
+	if (value === undefined || !Number.isInteger(n) || n < 0)
+		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number, got ${value}`);
+	return n;
+}
+
+/**
+ * Read `--split`'s value: a whole number of characters ≥ 0. An empty value
+ * (`--split=`) would read as `Number("") === 0` — splitting off, #228 back —
+ * and a negative one would be silently ignored by the resolver, so both are
+ * rejected here. `--worst`, `--batch` and `--heap` keep the shared
+ * {@link integer} reading, whose `Number("") === 0` is their documented
+ * behavior.
+ * @param {string} flag
+ * @param {string|undefined} value
+ * @returns {number}
+ */
+function splitCharacters(flag, value) {
 	const n = Number(value);
 	if (value === undefined || String(value).trim() === "" || !Number.isInteger(n) || n < 0)
 		throw new TypeError(`vitest-runner merge: ${flag} needs a whole number ≥ 0, got ${value}`);
@@ -109,7 +125,7 @@ export function parseMergeArguments(argv) {
 		else if (flag === "--index-paths") out.paths = required(flag, value());
 		else if (flag === "--batch") out.batch = integer(flag, value());
 		else if (flag === "--heap") out.heap = integer(flag, value());
-		else if (flag === "--split") out.split = integer(flag, value());
+		else if (flag === "--split") out.split = splitCharacters(flag, value());
 		else if (flag === "--config") out.config = required(flag, value());
 		else if (arg === "--json") out.json = true;
 		else if (arg === "--help" || arg === "-h") out.help = true;
@@ -150,7 +166,8 @@ ${chalk.bold("OPTIONS:")}
   --heap <mb>              Heap limit for the merge processes (default: VITEST_MERGE_HEAP_MB, else VITEST_HEAP_MB)
   --split <characters>     Serialized characters (UTF-16 code units of the JSON, roughly bytes for
                            ASCII paths) a merged coverage blob may weigh (default: 268435456 or
-                           VITEST_MERGE_SPLIT_BYTES; 0 = never split; above 419430400 lowered to it)
+                           VITEST_MERGE_SPLIT_BYTES; 0 = never split; below 4096 raised to it;
+                           above 419430400 lowered to it)
   --config <path>          Vitest config (default: the one the shards ran with, else auto-detected)
   --conditions <name>      Extra Node --conditions for the merge processes; repeatable
   --json                   Print a JSON report instead
