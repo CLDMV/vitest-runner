@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-18T06:00:32-08:00 (1797602432)
+ *	@Last modified time: 2026-12-19T20:25:00-08:00 (1797740700)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -324,13 +324,14 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 
 	it("parts under the cap pack several to a blob, every blob under the cap", async () => {
 		const dir = path.join(WORK, "packed", "blobs");
-		// Four coverage parts of different sizes. The packer packs into 0.75 ×
-		// the cap (PACK_TARGET_RATIO), so the cap below makes the pack target
-		// the sum of the biggest and third-biggest part: best-fit-decreasing
-		// puts those two together and the other two (with what rides along
-		// with them) on a second blob — exactly 2 blobs. A next-fit packer
-		// that only ever appends to the last blob it started needs 3: the
-		// second-biggest and smallest together outweigh the biggest.
+		// Four coverage parts of different sizes, written SMALLEST first: the
+		// packer sorts biggest first, so the parts must not arrive pre-sorted
+		// or the test can't tell best-fit from first-fit. The packer packs into
+		// 0.75 × the cap (PACK_TARGET_RATIO), so the cap below makes the pack
+		// target the sum of the biggest and third-biggest part:
+		// best-fit-decreasing puts those two together and the other two (with
+		// what rides along with them) on a second blob — exactly 2 blobs. With
+		// the sort gone, first-fit over the written (ascending) order needs 3.
 		const statements = [1_200, 1_000, 800, 600];
 		const sources = statements.map((_, i) => `/synth/p${i}.mjs`);
 		const coverages = sources.map((source, i) => syntheticFileCoverage(source, statements[i]));
@@ -341,7 +342,9 @@ describe("reduceBlobsInBatches — every blob under the cap when no part alone i
 		expect(sizes[1] + sizes[3]).toBeGreaterThan(sizes[0]);
 		const splitBytes = Math.ceil((sizes[0] + sizes[2]) / 0.75);
 		const inputs = [];
-		for (let i = 0; i < 4; i++) {
+		// Smallest first, so the coverage map's insertion order (which
+		// coverageMap.files() keeps) is ascending, not the packer's order.
+		for (let i = statements.length - 1; i >= 0; i--) {
 			inputs.push(
 				await writeBlob(dir, `${i}.blob`, {
 					files: [{ filepath: `/test/t${i}.test.vitest.mjs` }],
@@ -787,8 +790,11 @@ describe("resolveMergeSplitBytes", () => {
 			expect(resolveMergeSplitBytes(-5, {})).toBe(256 * 1024 * 1024);
 			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "-5" })).toBe(256 * 1024 * 1024);
 		});
-		// Empty and whitespace are unset, not ignored: only the negative warns.
-		expect(errors).toHaveLength(2);
+		// Empty and whitespace are unset, not ignored: only the negatives warn,
+		// each with its own ignore line plus the default-fallback line.
+		expect(errors).toHaveLength(4);
+		expect(errors[0]).toContain("option mergeSplitBytes");
+		expect(errors[2]).toContain("environment variable");
 	});
 	it("clamps a cap past the V8 string limit down to MAX_MERGE_SPLIT_BYTES", () => {
 		expect(resolveMergeSplitBytes(600_000_000, {})).toBe(MAX_MERGE_SPLIT_BYTES);
@@ -800,17 +806,50 @@ describe("resolveMergeSplitBytes", () => {
 			expect(resolveMergeSplitBytes(4096.9, {})).toBe(256 * 1024 * 1024);
 			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "5000000.5" })).toBe(256 * 1024 * 1024);
 		});
-		expect(errors).toHaveLength(2);
+		expect(errors).toHaveLength(4);
 	});
 	it("warns on stderr when it ignores a value, naming the value and the default it falls back to", () => {
 		const errors = withErrors(() => {
 			expect(resolveMergeSplitBytes("abc", {})).toBe(256 * 1024 * 1024);
 			expect(resolveMergeSplitBytes(undefined, { VITEST_MERGE_SPLIT_BYTES: "-3" })).toBe(256 * 1024 * 1024);
 		});
-		expect(errors).toHaveLength(2);
+		expect(errors).toHaveLength(4);
 		expect(errors[0]).toContain(JSON.stringify("abc"));
-		expect(errors[0]).toContain("268435456");
-		expect(errors[1]).toContain('"-3"');
 		expect(errors[1]).toContain("268435456");
+		expect(errors[2]).toContain('"-3"');
+		expect(errors[3]).toContain("268435456");
+	});
+	it("warns for an ignored option even when the env value is valid, and uses the env value", () => {
+		const errors = withErrors(() => {
+			expect(resolveMergeSplitBytes("abc", { VITEST_MERGE_SPLIT_BYTES: "1048576" })).toBe(1_048_576);
+		});
+		// The option is the one ignored: its warning names the option, not the
+		// env var, and there is no default-fallback line (the env value won).
+		expect(errors).toHaveLength(1);
+		expect(errors[0]).toContain("option mergeSplitBytes");
+		expect(errors[0]).toContain(JSON.stringify("abc"));
+		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT_BYTES");
+		expect(errors[0]).not.toContain("268435456");
+	});
+	it("names the option, not the env var, when only the option is ignored", () => {
+		const errors = withErrors(() => {
+			expect(resolveMergeSplitBytes("abc", {})).toBe(256 * 1024 * 1024);
+		});
+		expect(errors).toHaveLength(2);
+		expect(errors[0]).toContain("option mergeSplitBytes (--merge-split-bytes / merge --split)");
+		expect(errors[0]).toContain(JSON.stringify("abc"));
+		expect(errors[0]).not.toContain("VITEST_MERGE_SPLIT_BYTES");
+		expect(errors[1]).toContain("using the default split cap 268435456");
+	});
+	it("warns for each ignored candidate, naming its own source", () => {
+		const errors = withErrors(() => {
+			expect(resolveMergeSplitBytes("abc", { VITEST_MERGE_SPLIT_BYTES: "-3" })).toBe(256 * 1024 * 1024);
+		});
+		expect(errors).toHaveLength(3);
+		expect(errors[0]).toContain("option mergeSplitBytes (--merge-split-bytes / merge --split)");
+		expect(errors[0]).toContain(JSON.stringify("abc"));
+		expect(errors[1]).toContain("environment variable VITEST_MERGE_SPLIT_BYTES");
+		expect(errors[1]).toContain('"-3"');
+		expect(errors[2]).toContain("using the default split cap 268435456");
 	});
 });

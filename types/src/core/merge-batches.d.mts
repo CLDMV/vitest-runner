@@ -21,8 +21,11 @@ export function resolveMergeBatchSize(value: number | string | undefined, env?: 
  * cap can't bring back V8's max string length (#228). Non-integer and
  * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
- * would read as `0` — splitting off). An ignored value is reported on stderr
- * with the default used, so a typo can't quietly un-cap the merge.
+ * would read as `0` — splitting off). Every ignored candidate is reported on
+ * stderr as it is skipped, naming its source (the `mergeSplitBytes` option —
+ * `--merge-split-bytes` / `merge --split` — or the environment variable), and
+ * when nothing valid is left the default is reported too, so a typo can't
+ * quietly un-cap the merge.
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]

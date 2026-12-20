@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-18T06:00:31-08:00 (1797602431)
+ *	@Last modified time: 2026-12-19T20:25:00-08:00 (1797740700)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -146,8 +146,11 @@ export function resolveMergeBatchSize(value, env = process.env) {
  * cap can't bring back V8's max string length (#228). Non-integer and
  * non-numeric values are ignored — nothing is floored, or `1e9` would shrink
  * to 1. An empty or whitespace-only value is treated as unset (`Number("")`
- * would read as `0` — splitting off). An ignored value is reported on stderr
- * with the default used, so a typo can't quietly un-cap the merge.
+ * would read as `0` — splitting off). Every ignored candidate is reported on
+ * stderr as it is skipped, naming its source (the `mergeSplitBytes` option —
+ * `--merge-split-bytes` / `merge --split` — or the environment variable), and
+ * when nothing valid is left the default is reported too, so a typo can't
+ * quietly un-cap the merge.
  *
  * @param {number|string|undefined} value - Explicit option value.
  * @param {NodeJS.ProcessEnv} [env=process.env]
@@ -157,22 +160,26 @@ export function resolveMergeBatchSize(value, env = process.env) {
  * resolveMergeSplitBytes(0);         // 0 → every merged blob is one blob
  */
 export function resolveMergeSplitBytes(value, env = process.env) {
-	/** @type {string|number|undefined} */
-	let ignored;
-	for (const candidate of [value, env[MERGE_SPLIT_BYTES_ENV]]) {
+	/** @type {{ value: string|number|undefined, source: string }[]} */
+	const candidates = [
+		{ value, source: "the option mergeSplitBytes (--merge-split-bytes / merge --split)" },
+		{ value: env[MERGE_SPLIT_BYTES_ENV], source: `the environment variable ${MERGE_SPLIT_BYTES_ENV}` }
+	];
+	/** @type {boolean} */
+	let ignoredAny = false;
+	for (const { value: candidate, source } of candidates) {
 		if (candidate === undefined || candidate === null || String(candidate).trim() === "") continue;
 		const n = Number(candidate);
 		if (!Number.isInteger(n) || n < 0) {
-			ignored = candidate;
+			ignoredAny = true;
+			console.error(`vitest-runner: ignoring ${source}=${JSON.stringify(candidate)}: not a whole number ≥ 0`);
 			continue;
 		}
 		if (n === 0) return 0;
 		return Math.min(MAX_MERGE_SPLIT_BYTES, Math.max(MIN_MERGE_SPLIT_BYTES, n));
 	}
-	if (ignored !== undefined) {
-		console.error(
-			`vitest-runner: ignoring ${MERGE_SPLIT_BYTES_ENV}=${JSON.stringify(ignored)}: not a whole number ≥ 0; using the default ${DEFAULT_MERGE_SPLIT_BYTES} instead`
-		);
+	if (ignoredAny) {
+		console.error(`vitest-runner: using the default split cap ${DEFAULT_MERGE_SPLIT_BYTES} instead`);
 	}
 	return DEFAULT_MERGE_SPLIT_BYTES;
 }

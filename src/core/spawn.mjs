@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-18T05:12:22-08:00 (1797599542)
+ *	@Last modified time: 2026-12-19T20:25:00-08:00 (1797740700)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -333,7 +333,10 @@ export function runVitestDirect(opts) {
  * When `blobsDir` holds more blobs than `batchSize`, the blobs are first reduced
  * in rounds until every blob fits one batch (each batch merged in its own helper
  * process, see core/merge-batches.mjs), so the final `vitest --mergeReports`
- * parses each source file's coverage once. Every merged blob is capped at
+ * parses each source file's coverage once (a non-final round that makes no
+ * progress returns its own set, where a source file's coverage can appear in
+ * several blobs; the final merge unions them again, so the report is the same).
+ * Every merged blob is capped at
  * `splitBytes` (characters, UTF-16 code units of the serialized JSON): a batch
  * whose union doesn't fit one string is spread over several blobs, so the merge
  * can't die on V8's max string length (#228). At or
