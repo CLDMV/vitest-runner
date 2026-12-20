@@ -522,8 +522,9 @@ describe("reduceBlobsInBatches — split knob", () => {
 			.sort()
 			.map((n) => path.join(/** @type {string} */ (result.dir), n));
 		expect(outputs).toHaveLength(result.count);
-		// Every blob is under the cap unless it carries one part alone — here
-		// each blob's coverage is far over the cap, so each must ride alone.
+		// Every blob is under the cap unless the one carrying only that part
+		// weighs more than the cap with it — here each blob's coverage is far
+		// over the cap, so each must ride alone.
 		for (const file of outputs) {
 			const content = await fs.readFile(file, "utf-8");
 			if (content.length > split) {

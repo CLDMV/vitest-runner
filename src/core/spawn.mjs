@@ -339,17 +339,18 @@ export function runVitestDirect(opts) {
  * Every blob the reduction merges is capped at
  * `split` (characters, UTF-16 code units of the serialized JSON): a batch
  * whose union doesn't fit one string is spread over several blobs, so the merge
- * can't die on V8's max string length (#228) — unless one part alone weighs
- * more than the cap (a source file's coverage, a test-file record or the
- * module graph can't be split below itself, and the blob's wrapper counts
- * toward the cap too), which leaves that one blob over the cap. (A non-final
- * round copies a
- * leftover single input through unchanged, so a blob vitest wrote over the cap
- * can pass through it; the final merge unions the set again.) At or
- * below `batchSize` nothing changes. The reduction's files live under
- * `scratchDir` and are removed on every exit path. If the installed vitest or
- * the blobs don't have the supported layout, the run falls back to merging all
- * blobs in one process and says so. Any other batch failure (a helper out of
+ * can't die on V8's max string length (#228) — unless the one blob carrying
+ * only that part (a source file's coverage, a test-file record or the whole
+ * module graph) weighs more than the cap with it: that part can't be split
+ * below itself, and the blob's wrapper counts toward the cap too, so a part
+ * measuring just under the cap can still push its lone-part blob over it.
+ * (A non-final round copies a leftover single input through unchanged, so a
+ * blob vitest wrote over the cap can pass through it; the final merge unions
+ * the set again.) At or below `batchSize` nothing changes. The reduction's
+ * files live under `scratchDir` and are removed on every exit path. If the
+ * installed vitest or the blobs don't have the supported layout, the run
+ * falls back to merging all blobs in one process and says so. Any other batch
+ * failure (a helper out of
  * memory, say) fails the merge with the helper's error: merging everything in
  * one process would only run out of memory too.
  *

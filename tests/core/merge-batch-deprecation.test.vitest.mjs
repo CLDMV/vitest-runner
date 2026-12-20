@@ -140,17 +140,19 @@ describe("the mergeBatchSize deprecation warning", () => {
 			testDir: path.join(FIXTURE, "cases"),
 			vitestConfig: CONFIG,
 			vitestArgs: ["--coverage"],
+			merge: {},
 			mergeBatchSize: 2,
 			json: true,
 			workers: 1,
 			fsModuleCachePath: false,
 			scratchDir: path.join(WORK, "alias-batches", "scratch")
 		});
-		// The deprecated alias is what batching is keyed from when merge.batch
-		// is absent: the reduction ran over the fixture's blobs (with the alias
-		// ignored, the default 50 leaves them unbatched and no "Reduced" line
-		// is printed). Without a split cap the union fits one blob, so "to 1"
-		// is the expected end.
+		// `merge` is given but `merge.batch` is absent, so the deprecated alias
+		// is still what batching is keyed from (a mutant that ignores the alias
+		// whenever `merge` is present fails here: with the default 50 the
+		// fixture's blobs stay unbatched and no "Reduced" line is printed).
+		// Without a split cap the union fits one blob, so "to 1" is the
+		// expected end.
 		const output = /** @type {any} */ (result).merge.output;
 		const match = /Reduced (\d+) blobs to (\d+) in (\d+) round/.exec(output ?? "");
 		expect(match).not.toBeNull();
