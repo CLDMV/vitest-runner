@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /src/index.cjs
+ *	@Filename: src/index.cjs
  *	@Date: 2026-09-27T23:05:10+00:00 (1790550310)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T19:39:18-08:00 (1795664358)
+ *	@Last modified time: 2026-12-19T18:01:20-08:00 (1797732080)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
