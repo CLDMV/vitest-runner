@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /src/cli/args.mjs
+ *	@Filename: src/cli/args.mjs
  *	@Date: 2026-02-24T22:33:55-08:00 (1772001235)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T12:16:03-08:00 (1795637763)
+ *	@Last modified time: 2026-12-20T10:53:35-08:00 (1797792815)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -34,7 +34,8 @@
  * @property {string|undefined} coverageIndexGranularity - Granularity of `coverage-index.json` (`--coverage-index-granularity <function|file>`), or undefined.
  * @property {string|undefined} coverageIndexPaths - How `coverage-index.json` stores test paths (`--coverage-index-paths <full|table>`), or undefined.
  * @property {number|undefined} mergeHeapMb - Heap ceiling in MB for the coverage merge only (`--merge-heap-mb <mb>`), or undefined.
- * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined.
+ * @property {number|undefined} mergeBatchSize - Blob count above which coverage blobs are merged in batches (`--merge-batch-size <n>`; `0` = never batch), or undefined. The bin forwards it as `run()`'s `merge.batch`.
+ * @property {number|undefined} mergeSplit - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (`--merge-split <n>`; `0` = never split), or undefined. The bin forwards it as `run()`'s `merge.split`.
  * @property {number|undefined} fileTimeout - Per-file time limit in seconds (`--file-timeout <s>`; `0` = no limit), or undefined.
  * @property {number|undefined} fileIdleTimeout - Per-file idle limit in seconds (`--file-idle-timeout <s>`; `0` = no limit), or undefined.
  * @property {boolean} help - Whether `--help` / `-h` was passed.
@@ -52,6 +53,24 @@
 
 import { parseShard } from "../core/shard.mjs";
 
+/**
+ * Read a whole number of characters, written in decimal, for `--merge-split`. An empty value
+ * (`--merge-split=` or a bare `""`) would read as `Number("") === 0` — splitting
+ * off — and a negative one is ignored by the resolver with a warning on stderr,
+ * so both are rejected here, like any value that isn't a whole decimal number: hex,
+ * binary and exponent forms (`0x1000`, `0b1000`, `1e9`) are rejected rather
+ * than silently read as something else.
+ * @param {string} flag
+ * @param {string|undefined} value
+ * @returns {number}
+ */
+function wholeSplit(flag, value) {
+	const n = Number(value);
+	if (value === undefined || !/^\d+$/.test(String(value).trim()) || !Number.isInteger(n) || n < 0)
+		throw new TypeError(`vitest-runner: ${flag} needs a whole number of characters ≥ 0, got ${value}`);
+	return n;
+}
+
 /** Runner-owned flags that must not be forwarded to vitest. */
 const RUNNER_FLAGS = new Set([
 	"--test-list",
@@ -66,6 +85,7 @@ const RUNNER_FLAGS = new Set([
 	"--no-merge-reports",
 	"--merge-batch-size",
 	"--merge-heap-mb",
+	"--merge-split",
 	"--no-coverage-index",
 	"--coverage-index-granularity",
 	"--coverage-index-paths",
@@ -113,6 +133,7 @@ export function parseArguments(args) {
 	let mergeReports = true;
 	let mergeBatchSize;
 	let mergeHeapMb;
+	let mergeSplit;
 	let coverageIndex = true;
 	let coverageIndexGranularity;
 	let coverageIndexPaths;
@@ -174,6 +195,10 @@ export function parseArguments(args) {
 			mergeBatchSize = parseInt(args[++i], 10);
 		} else if (arg.startsWith("--merge-batch-size=")) {
 			mergeBatchSize = parseInt(arg.slice("--merge-batch-size=".length), 10);
+		} else if (arg === "--merge-split") {
+			mergeSplit = wholeSplit(arg, args[++i]);
+		} else if (arg.startsWith("--merge-split=")) {
+			mergeSplit = wholeSplit("--merge-split", arg.slice("--merge-split=".length));
 		} else if (arg === "--file-timeout") {
 			fileTimeout = Number(args[++i]);
 		} else if (arg.startsWith("--file-timeout=")) {
@@ -241,6 +266,7 @@ export function parseArguments(args) {
 		mergeReports,
 		mergeBatchSize,
 		mergeHeapMb,
+		mergeSplit,
 		coverageIndex,
 		coverageIndexGranularity,
 		coverageIndexPaths,

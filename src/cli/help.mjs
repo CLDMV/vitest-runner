@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /src/cli/help.mjs
+ *	@Filename: src/cli/help.mjs
  *	@Date: 2026-02-24T22:33:55-08:00 (1772001235)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-25T12:16:03-08:00 (1795637763)
+ *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *
@@ -65,6 +65,10 @@ ${chalk.bold("SPECIAL FLAGS:")}
                          indexes) or full (every path inline; the original, much larger layout)
   --merge-batch-size <n>  Merge coverage blobs in batches of n when there are more than n,
                          keeping the merge's memory bounded (default: 50; 0 = one merge)
+  --merge-split <n>       Serialized characters (UTF-16 code units of the JSON, roughly bytes for
+                         ASCII paths) a merged coverage blob may weigh; a batch too big for one
+                         string is spread over several blobs (default: 268435456; 0 = never
+                         split; below 4096 raised to it; above 419430400 lowered to it)
   --merge-heap-mb <mb>    Heap limit for the coverage merge only (default: VITEST_MERGE_HEAP_MB,
                          else VITEST_HEAP_MB)
   --file-timeout <s>      Kill a test file's processes and fail it after s seconds
@@ -102,6 +106,10 @@ ${chalk.bold("ENVIRONMENT VARIABLES:")}
   VITEST_MERGE_HEAP_MB   Max heap size for the coverage merge (default: VITEST_HEAP_MB,
                          overridden by --merge-heap-mb)
   VITEST_MERGE_BATCH_SIZE  Coverage merge batch size (default: 50, overridden by --merge-batch-size)
+  VITEST_MERGE_SPLIT      Serialized characters (UTF-16 code units of the JSON, roughly bytes for
+                         ASCII paths) a merged coverage blob may weigh (default: 268435456,
+                         overridden by --merge-split; below 4096 raised to it; above 419430400
+                         lowered to it)
   VITEST_FILE_TIMEOUT    Per-file time limit in seconds (default: 1800, overridden by --file-timeout)
   VITEST_FILE_IDLE_TIMEOUT  Per-file idle limit in seconds (default: 600, overridden by --file-idle-timeout)
   VITEST_RUNNER_TMP      Set by the runner in each child — this run's per-file scratch

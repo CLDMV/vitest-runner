@@ -1,3 +1,18 @@
+/**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/core/heartbeat-reporter.d.mts
+ *	@Date: 2026-11-25T18:51:59-08:00 (1795661519)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-19T18:01:14-08:00 (1797732074)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
 /** Env var naming the file descriptor the heartbeat is written to. */
 export const HEARTBEAT_FD_ENV: "VITEST_RUNNER_HEARTBEAT_FD";
 /** Minimum gap between two heartbeats, in ms. */

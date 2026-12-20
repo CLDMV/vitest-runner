@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/core/watchdog.d.mts
+ *	@Date: 2026-11-22T21:39:47-08:00 (1795412387)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-19T18:01:19-08:00 (1797732079)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * Resolve the run-wide limits from the options and the environment.
  *
  * @param {{ timeoutMs?: unknown, idleTimeoutMs?: unknown }} [opts]

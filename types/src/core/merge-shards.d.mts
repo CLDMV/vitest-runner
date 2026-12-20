@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/core/merge-shards.d.mts
+ *	@Date: 2026-12-13T12:00:00-08:00 (1797192000)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-20T00:36:43-08:00 (1797755803)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * Replace one project root with another in a blob's text.
  *
  * Paths in a blob are absolute (coverage keys, module ids, `file://` URLs) and
@@ -120,13 +135,17 @@ export type MergeOptions = {
         paths?: "table" | "full";
     } | false;
     /**
-     * - Merge batch size (see `run()`'s `mergeBatchSize`).
+     * - Merge batch size (see `run()`'s `merge.batch`).
      */
     batch?: number;
     /**
      * - `--max-old-space-size` in MB for the merge processes. Defaults to `VITEST_MERGE_HEAP_MB`, else `VITEST_HEAP_MB`, as in `run()`.
      */
     heap?: number;
+    /**
+     * - Serialized characters (UTF-16 code units) a merged coverage blob may weigh (see `run()`'s `merge.split`).
+     */
+    split?: number;
     /**
      * - Return a JSON report instead of printing.
      */

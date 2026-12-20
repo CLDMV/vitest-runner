@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: types/src/cli/merge-command.d.mts
+ *	@Date: 2026-12-13T12:00:00-08:00 (1797192000)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-20T00:36:42-08:00 (1797755802)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * Parse `vitest-runner merge` arguments.
  * @param {string[]} argv - Arguments after `merge`.
  * @returns {ParsedMergeArgs}
@@ -62,6 +77,10 @@ export type ParsedMergeArgs = {
      * - `--heap <mb>`.
      */
     heap: number | undefined;
+    /**
+     * - `--split <characters>`; serialized characters (UTF-16 code units) a merged coverage blob may weigh.
+     */
+    split: number | undefined;
     /**
      * - `--config <path>`.
      */
