@@ -1,13 +1,13 @@
 /**
  *
  *	@Project: @cldmv/vitest-runner
- *	@Filename: /tests/core/spawn.test.vitest.mjs
+ *	@Filename: tests/core/spawn.test.vitest.mjs
  *	@Date: 2026-02-24T23:27:21-08:00 (1772004441)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-07T21:39:31-08:00 (1794116371)
+ *	@Last modified time: 2026-12-19T18:01:30-08:00 (1797732090)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

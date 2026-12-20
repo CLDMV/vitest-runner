@@ -1,4 +1,19 @@
 /**
+ *
+ *	@Project: @cldmv/vitest-runner
+ *	@Filename: tests/integration/dist-layout.test.vitest.mjs
+ *	@Date: 2026-11-26T05:06:41+00:00 (1795669601)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-19T18:01:43-08:00 (1797732103)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
+/**
  * @fileoverview Checks the build output under `npm run test:dist` (which builds first):
  * dist/ mirrors src/ one file per module, nothing is bundled, and the CLI imports the library.
  */

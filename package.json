@@ -36,7 +36,7 @@
 		"test:watch": "vitest --config .configs/vitest.config.mjs",
 		"test:coverage": "vitest run --coverage --config .configs/vitest.config.mjs && npm run test:cjs",
 		"ci:coverage": "npm run test:dist && npm run test:cjs && vitest run --coverage --reporter=dot --maxWorkers=1 --config .configs/vitest.config.mjs",
-		"types:build": "tsc -p .configs/tsconfig.json",
+		"types:build": "tsc -p .configs/tsconfig.json && fix-headers --config .configs/fix-headers.json --input types",
 		"types:check": "tsc -p .configs/tsconfig.json --noEmit",
 		"build": "node scripts/build.mjs",
 		"build:ci": "npm run lint && npm run format:check && npm run types:build && npm run build",
@@ -50,8 +50,8 @@
 		"oom"
 	],
 	"devDependencies": {
-		"@cldmv/configs": "^1.7.1",
-		"@cldmv/fix-headers": "^2.6.4",
+		"@cldmv/configs": "^1.8.0",
+		"@cldmv/fix-headers": "^2.7.1",
 		"@eslint/js": "^10.0.1",
 		"@eslint/json": "^2.1.1",
 		"@eslint/markdown": "^9.0.0",
