@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.2.3 (December 2026)
+### Latest: v2.2.4 (December 2026)
 
-- **Coverage merges past V8's string limit** — the batched merge failed with `Invalid string length` when a suite's merged coverage was too big for one string. Each merged blob is now kept under `merge.split` (default 268435456 characters; `--merge-split`, `VITEST_MERGE_SPLIT`), and a batch that doesn't fit is written as several blobs with the same coverage ([#228](https://github.com/CLDMV/vitest-runner/issues/228)). `mergeBatchSize` becomes `merge: { batch }` and warns once when used.
-- [View full v2.2.3 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.3.md)
+- **Dev tooling only** — `@cldmv/fix-headers` moves to 2.8.0 ([#235](https://github.com/CLDMV/vitest-runner/pull/235)). Nothing under `src/` changed, so the runner behaves the same as v2.2.3.
+- [View full v2.2.4 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.4.md)
 
 ### Recent Releases
 
+- **v2.2.3** (December 2026) — merged coverage blobs stay under V8's string limit (`merge.split`), and `mergeBatchSize` becomes `merge: { batch }` ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.3.md))
 - **v2.2.2** (December 2026) — a passed-through `--config` reaches the coverage merge, and child processes without the heartbeat pipe no longer inherit its variable ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.2.md))
 - **v2.2.1** (December 2026) — `flatted` is a dependency of the runner, so the coverage index, blob trimming and the batched merge work without another package hoisting it ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.1.md))
 - **v2.2.0** (December 2026) — `--shard k/n` splits a run across CI jobs, and `vitest-runner merge` / `check` combine the shards; output parsing runs in linear time and reads sub-second durations and the run's own test counts ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.0.md))
-- **v2.1.0** (December 2026) — untested `coverage.include` files are added to coverage once per run instead of in every per-file run, cutting a 1354-file suite's tests phase from about 53 to 39.5 minutes ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.1.0.md))
 
 ## 🚀 Key Features
 
