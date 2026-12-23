@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.2.4 (December 2026)
+### Latest: v2.2.5 (December 2026)
 
-- **Dev tooling only** — `@cldmv/fix-headers` moves to 2.8.0 ([#235](https://github.com/CLDMV/vitest-runner/pull/235)). Nothing under `src/` changed, so the runner behaves the same as v2.2.3.
-- [View full v2.2.4 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.4.md)
+- **Dev tooling only** — `@cldmv/fix-headers` moves to 2.9.1 and `@cldmv/configs` to 1.9.0, and the repo's file headers carry an `@License` line ([#238](https://github.com/CLDMV/vitest-runner/pull/238)). No code changed, so the runner behaves the same as v2.2.4.
+- [View full v2.2.5 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.5.md)
 
 ### Recent Releases
 
+- **v2.2.4** (December 2026) — dev tooling only: `@cldmv/fix-headers` 2.8.0 ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.4.md))
 - **v2.2.3** (December 2026) — merged coverage blobs stay under V8's string limit (`merge.split`), and `mergeBatchSize` becomes `merge: { batch }` ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.3.md))
 - **v2.2.2** (December 2026) — a passed-through `--config` reaches the coverage merge, and child processes without the heartbeat pipe no longer inherit its variable ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.2.md))
 - **v2.2.1** (December 2026) — `flatted` is a dependency of the runner, so the coverage index, blob trimming and the batched merge work without another package hoisting it ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.1.md))
-- **v2.2.0** (December 2026) — `--shard k/n` splits a run across CI jobs, and `vitest-runner merge` / `check` combine the shards; output parsing runs in linear time and reads sub-second durations and the run's own test counts ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.0.md))
 
 ## 🚀 Key Features
 
