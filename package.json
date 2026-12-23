@@ -1,6 +1,6 @@
 {
 	"name": "@cldmv/vitest-runner",
-	"version": "2.2.4",
+	"version": "2.2.5",
 	"description": "Sequential Vitest runner to avoid OOM issues with large test suites",
 	"type": "module",
 	"main": "./dist/index.cjs",
@@ -50,8 +50,8 @@
 		"oom"
 	],
 	"devDependencies": {
-		"@cldmv/configs": "^1.8.0",
-		"@cldmv/fix-headers": "^2.8.0",
+		"@cldmv/configs": "^1.9.0",
+		"@cldmv/fix-headers": "^2.9.1",
 		"@eslint/js": "^10.0.1",
 		"@eslint/json": "^2.1.1",
 		"@eslint/markdown": "^9.0.0",
