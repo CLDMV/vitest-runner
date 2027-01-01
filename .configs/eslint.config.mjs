@@ -39,6 +39,7 @@ export default defineConfig([
 			"trash/**",
 			"node_modules/**",
 			"dist/**",
+			"dist-packages/**",
 			"build/**",
 			".git/**",
 			".configs/**",

@@ -62,6 +62,24 @@ Or to use the CLI globally:
 npm install -g @cldmv/vitest-runner
 ```
 
+### TypeScript
+
+The type declarations are a separate package. TypeScript users add it beside the runner:
+
+```sh
+npm install -D @cldmv/vitest-runner-types
+```
+
+Upgrade both packages together, or the runner first. npm refuses later installs when the types are newer than the runner.
+
+JavaScript users don't need it. Without it, TypeScript stops on the runner's own declaration file:
+
+```text
+error TS2307: Cannot find module '@cldmv/vitest-runner-types' or its corresponding type declarations.
+```
+
+With `skipLibCheck` on, that error is hidden and each import is reported instead, for example `error TS2305: Module '"@cldmv/vitest-runner"' has no exported member 'run'.`
+
 ---
 
 ## 🚀 Quick Start
@@ -667,6 +685,13 @@ dist/                  ← npm run build (scripts/build.mjs): src/ minified file
   index.mjs            ← ESM entry
   index.cjs            ← thin CJS entry, copied verbatim from src/index.cjs; require()s index.mjs
   bin/vitest-runner.mjs ← the CLI (package.json "bin"); imports ../index.mjs
+types/
+  stub/index.d.mts     ← the published types: re-exports @cldmv/vitest-runner-types
+  index.d.mts          ← hand-written root declaration, used by the vitest-runner-dev condition
+  src/                 ← generated declarations (npm run types:build)
+packaging/
+  vitest-runner-types/ ← package.json fields and README of the types package
+dist-packages/         ← npm run build:subpackages: the staged @cldmv/vitest-runner-types — not committed
 src/
   index.mjs            ← main run() API + re-exports
   index.cjs            ← CommonJS entry source (copied to dist/index.cjs by the build)
@@ -703,7 +728,7 @@ src/
     merge-command.mjs  ← the merge and check subcommands
 ```
 
-`src/` is not published — only `dist/` (the CLI included, at `dist/bin/`) and `types/` ship (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.
+This package ships `dist/` (the CLI included, at `dist/bin/`) and `types/stub/`. The declarations ship in `@cldmv/vitest-runner-types`, and `src/` is not published (see [Programmatic API](#-programmatic-api) for the `vitest-runner-dev` export condition, used when developing against a workspace/local checkout instead of the published package). All sub-module utilities are re-exported from the root entry point, so deep imports are optional.
 
 ---
 

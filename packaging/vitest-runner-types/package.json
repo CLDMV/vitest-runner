@@ -1,0 +1,9 @@
+{
+	"description": "TypeScript type declarations for @cldmv/vitest-runner",
+	"keywords": [
+		"vitest",
+		"test-runner",
+		"typescript",
+		"types"
+	]
+}

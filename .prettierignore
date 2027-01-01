@@ -20,3 +20,9 @@ reference/
 # YAML disallows tabs) would reindent every CI file 4->2 for no real gain.
 *.yml
 *.yaml
+
+# Staged sub-packages (npm run build:subpackages)
+dist-packages/
+
+# tests/build/ holds tests, not build output
+!tests/build/
