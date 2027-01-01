@@ -129,8 +129,8 @@ jobs:
             # First publish of each new @scope/name needs a one-time token publish +
             # trusted-publisher setup. Full details + the contract:
             # docs/conventions/satellite-packages.md
-            # extra_packages: "dist-packages/*"
-            # build_subpackages_command: "npm run build:subpackages"
+            extra_packages: '[{ "name": "@cldmv/vitest-runner-types", "dir": "dist-packages/vitest-runner-types" }]'
+            # build:ci (build_command above) already runs build:subpackages.
             # --------------------------------------------------------------------------
             is_prerelease: false
             release_source_only: false
