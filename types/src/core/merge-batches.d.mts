@@ -7,7 +7,7 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-22T21:59:19-08:00 (1798005559)
+ *	@Last modified time: 2027-01-02T01:50:36-08:00 (1798883436)
  *	-----
  *	@Copyright: Copyright (c) 2013-2027 Catalyzed Motivation Inc. All rights reserved.
  *	@License: Apache-2.0 (see LICENSE)
@@ -127,8 +127,9 @@ export function assertBlobShape(blob: unknown, expectedVersion: string, file: st
  * the heap (#228), so a union too big for one string is spread over several
  * blobs instead — coverage partitioned by source file (istanbul merging is per
  * source file, so the union over the outputs is the same map), and the test
- * files, errors and the module graph (whole, on one blob) placed on the blobs
- * with room for them; execution time stays on the first blob.
+ * files, errors and the module graphs (several, each the union of whole input
+ * graphs, when one would be too big) placed on the blobs with room for them;
+ * execution time stays on the first blob.
  *
  * @param {Object} opts
  * @param {string[]} opts.inputs - Blob files to merge.
@@ -177,8 +178,8 @@ export function chunk<T>(items: T[], size: number): T[][];
  * packs the union into blobs aimed at about three quarters of the `split` cap
  * (PACK_TARGET_RATIO), so a union near the cap can end in more than one blob
  * (#228), and every blob it writes stays under the cap — except that a blob
- * carrying only one part (a source file's coverage, a test-file record or the
- * module graph) can weigh over the cap, since that part can't be split below
+ * carrying only one part (a source file's coverage, a test-file record or one
+ * input's module graph) can weigh over the cap, since that part can't be split below
  * itself and the blob's wrapper counts toward the cap too. A normal round that
  * ends with at least as many blobs as it started with also stops the loop (see
  * below), returning its own set for the final merge to union again.
@@ -271,6 +272,17 @@ export class MissingLibCoverageError extends Error {
  * each module once (by module id) and the union of its imports.
  */
 export class EnvironmentModulesAccumulator {
+    /** Upper bound on what the graphs added with {@link tryAdd} serialize to, in characters. */
+    get chars(): number;
+    /**
+     * Add one blob's `environmentModules` unless the accumulated graphs could then
+     * serialize to more than `limit` characters. The first one is always added: a
+     * blob's own graph can't be split.
+     * @param {Parameters<EnvironmentModulesAccumulator["add"]>[0]} environmentModules
+     * @param {number} limit
+     * @returns {boolean} `false` when it didn't fit and nothing was added.
+     */
+    tryAdd(environmentModules: Parameters<EnvironmentModulesAccumulator["add"]>[0], limit: number): boolean;
     /**
      * Add one blob's `environmentModules`.
      * @param {Record<string, { environments: Record<string, { idTable: string[], modules: [number, number, number, number[]][] }>, external: [string, unknown][] }>} environmentModules
