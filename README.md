@@ -540,7 +540,7 @@ Two options pick the shape. `granularity` is `function` (the default: per source
 - The blobs are read one at a time. If the index can't be written, the runner prints a warning and the run's result is unchanged. The JSON report carries `coverageIndex: { path, files, testFiles, granularity, paths }` (or `null`). The log line names `granularity/paths` whenever they differ from the default.
 - `coverageIndex: false` / `--no-coverage-index` turns it off. `coverageIndexGranularity` / `--coverage-index-granularity <function|file>` and `coverageIndexPaths` / `--coverage-index-paths <full|table>` pick the shape; an unknown value throws a `TypeError` before anything runs. With `mergeReports: false` the run writes no index; a caller that merges the blobs itself writes it with `writeCoverageIndexFromBlobs({ …, granularity, paths })`, which takes the same two options (see [Producing blobs for an external merge](#producing-blobs-for-an-external-merge)).
 
-Read an index in any combination with `readCoverageIndex()` and `coverageIndexTests()`, so a consumer doesn't depend on the shape. An index written before these options existed, with no `granularity` / `paths` fields, reads as `function` + `full`:
+Read an index in any combination with `readCoverageIndex()` and `coverageIndexTests()`, so a consumer doesn't depend on the shape. `readCoverageIndex()` also reads an index over about 512M characters, which `JSON.parse(fs.readFileSync(…))` can't. An index written before these options existed, with no `granularity` / `paths` fields, reads as `function` + `full`:
 
 ```js
 import { readCoverageIndex, coverageIndexTests } from "@cldmv/vitest-runner";
