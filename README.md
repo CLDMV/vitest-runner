@@ -14,17 +14,17 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.3.1 (January 2027)
+### Latest: v2.3.2 (January 2027)
 
-- **Large suites finish their coverage merge again** — the batched merge failed with `Invalid string length` when the module graph of all test files together was too big for one JavaScript string. The graph is now split over several blobs, like the coverage already was, and the coverage numbers stay the same ([#249](https://github.com/CLDMV/vitest-runner/pull/249)).
-- [View full v2.3.1 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.3.1.md)
+- **The coverage index can be longer than one JavaScript string** — on a big enough suite it would pass V8's limit of about 512M characters, and the run would end with a warning that the index was not written. It is now written piece by piece, and `readCoverageIndex()` reads one that long too. The format stays the same ([#253](https://github.com/CLDMV/vitest-runner/pull/253)).
+- [View full v2.3.2 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.3.2.md)
 
 ### Recent Releases
 
+- **v2.3.1** (January 2027) — the batched coverage merge splits a module graph that is too big for one string ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.3.1.md))
 - **v2.3.0** (January 2027) — the type declarations move to `@cldmv/vitest-runner-types`, and `dist/` no longer points at unpublished source maps ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.3.0.md))
 - **v2.2.5** (December 2026) — dev tooling only: `@cldmv/fix-headers` 2.9.1 and `@cldmv/configs` 1.9.0, with an `@License` line in the file headers ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.5.md))
 - **v2.2.4** (December 2026) — dev tooling only: `@cldmv/fix-headers` 2.8.0 ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.4.md))
-- **v2.2.3** (December 2026) — merged coverage blobs stay under V8's string limit (`merge.split`), and `mergeBatchSize` becomes `merge: { batch }` ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.3.md))
 
 ## 🚀 Key Features
 
