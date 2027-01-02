@@ -10,7 +10,7 @@ npm install -D @cldmv/vitest-runner @cldmv/vitest-runner-types
 
 Keep importing from `@cldmv/vitest-runner`. Its own declaration file is a small stub that re-exports this package, so the types show up as soon as both are installed. Both packages are released together at the same version.
 
-Upgrade both packages together, or the runner first. npm refuses later installs when the types are newer than the runner.
+Upgrade both packages together. If your runner version is pinned, npm refuses types that are newer than it.
 
 You only need this package if you use the runner's API from TypeScript. The runner and its command line tool work without it.
 

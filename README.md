@@ -14,17 +14,18 @@ Coverage stays out-of-memory-safe too: each file writes a coverage blob, and a s
 
 ## ✨ What's New
 
-### Latest: v2.2.5 (December 2026)
+### Latest: v2.3.0 (January 2027)
 
-- **Dev tooling only** — `@cldmv/fix-headers` moves to 2.9.1 and `@cldmv/configs` to 1.9.0, and the repo's file headers carry an `@License` line ([#238](https://github.com/CLDMV/vitest-runner/pull/238)). No code changed, so the runner behaves the same as v2.2.4.
-- [View full v2.2.5 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.5.md)
+- **TypeScript users need one more package** — the type declarations moved to `@cldmv/vitest-runner-types` ([#243](https://github.com/CLDMV/vitest-runner/pull/243)). Add it with `npm install -D @cldmv/vitest-runner-types`; your imports stay the same. JavaScript projects and the command line tool don't need it, and the runner's download is about a third smaller.
+- **No more dangling source map comments** — the files in `dist/` no longer point at source maps that aren't published ([#243](https://github.com/CLDMV/vitest-runner/pull/243)).
+- [View full v2.3.0 Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.3.0.md)
 
 ### Recent Releases
 
+- **v2.2.5** (December 2026) — dev tooling only: `@cldmv/fix-headers` 2.9.1 and `@cldmv/configs` 1.9.0, with an `@License` line in the file headers ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.5.md))
 - **v2.2.4** (December 2026) — dev tooling only: `@cldmv/fix-headers` 2.8.0 ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.4.md))
 - **v2.2.3** (December 2026) — merged coverage blobs stay under V8's string limit (`merge.split`), and `mergeBatchSize` becomes `merge: { batch }` ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.3.md))
 - **v2.2.2** (December 2026) — a passed-through `--config` reaches the coverage merge, and child processes without the heartbeat pipe no longer inherit its variable ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.2.md))
-- **v2.2.1** (December 2026) — `flatted` is a dependency of the runner, so the coverage index, blob trimming and the batched merge work without another package hoisting it ([Changelog](https://github.com/CLDMV/vitest-runner/blob/master/docs/changelog/v2/v2.2.1.md))
 
 ## 🚀 Key Features
 
@@ -70,7 +71,7 @@ The type declarations are a separate package. TypeScript users add it beside the
 npm install -D @cldmv/vitest-runner-types
 ```
 
-Upgrade both packages together, or the runner first. npm refuses later installs when the types are newer than the runner.
+Upgrade both packages together. If your runner version is pinned, npm refuses types that are newer than it.
 
 JavaScript users don't need it. Without it, TypeScript stops on the runner's own declaration file:
 
