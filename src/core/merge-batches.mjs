@@ -7,9 +7,9 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-22T21:59:19-08:00 (1798005559)
+ *	@Last modified time: 2027-01-02T01:50:36-08:00 (1798883436)
  *	-----
- *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *	@Copyright: Copyright (c) 2013-2027 Catalyzed Motivation Inc. All rights reserved.
  *	@License: Apache-2.0 (see LICENSE)
  *
  */
@@ -43,14 +43,19 @@
  * (UTF-16 code units) of the serialized JSON, roughly bytes for ASCII paths —
  * a batch whose union doesn't fit is spread over several blobs, partitioned by
  * source file (istanbul merging is per source file, so the union over the
- * outputs is the same map). (A non-final round copies a leftover single input
- * through unchanged, so a blob vitest wrote over the cap can pass through it;
- * the final merge unions the set again.) The only blob a reduction can weigh
- * over the cap is one carrying only that one part and weighing more than the
- * cap with it: a source file's coverage can't be split below the file, and the
- * same goes for one huge test-file record or module graph — and the blob's own
- * wrapper counts toward the cap too, so a part can measure just under the cap
- * (4,090 characters under a 4,096 cap) and still write a blob just over it
+ * outputs is the same map). The module graphs are kept under it too: ids that
+ * belong to one test file only make their union grow with the number of test
+ * files, so when the union of the inputs' graphs would get too big, a new graph
+ * is started. Every graph written is the union of whole input graphs, because
+ * vitest can only restore a graph that lists every module it refers to. (A
+ * non-final round copies a leftover single input through unchanged, so a blob
+ * vitest wrote over the cap can pass through it; the final merge unions the set
+ * again.) The only blob a reduction can weigh over the cap is one carrying only
+ * that one part and weighing more than the cap with it: a source file's coverage
+ * can't be split below the file, and the same goes for one huge test-file record
+ * or one input's module graph — and the blob's own wrapper counts toward the cap
+ * too, so a part can measure just under the cap (4,090 characters under a 4,096
+ * cap) and still write a blob just over it
  * (4,136).
  *
  * A reduced blob is written in the exact layout vitest's blob reporter writes:
@@ -335,6 +340,12 @@ export function assertBlobShape(blob, expectedVersion, file) {
 	}
 }
 
+/** Most characters a `flatted` reference takes in a list: 8 digits, two quotes and a comma. */
+const REF_CHARS = 11;
+
+/** Most characters an id-table index takes in a list: 8 digits and a comma. */
+const INDEX_CHARS = 9;
+
 /**
  * Accumulates the serialized module graphs of several blobs into one, keeping
  * each module once (by module id) and the union of its imports.
@@ -342,6 +353,91 @@ export function assertBlobShape(blob, expectedVersion, file) {
 export class EnvironmentModulesAccumulator {
 	/** @type {Map<string, { environments: Map<string, Map<string, { file: string, url: string, imports: Set<string> }>>, external: Map<string, unknown> }>} */
 	#projects = new Map();
+
+	/** Upper bound on what the accumulated graphs serialize to, in characters; only {@link tryAdd} keeps it up to date. */
+	#chars = 0;
+
+	/** Every string of the accumulated graphs: `flatted` writes the text of each one once. Only {@link tryAdd} keeps it up to date. */
+	#strings = new Set();
+
+	/** @type {Map<string, Map<string, Set<string>>>} Project → environment → the ids in its table. Only {@link tryAdd} keeps it up to date. */
+	#tables = new Map();
+
+	/** Upper bound on what the graphs added with {@link tryAdd} serialize to, in characters. */
+	get chars() {
+		return this.#chars;
+	}
+
+	/**
+	 * Add one blob's `environmentModules` unless the accumulated graphs could then
+	 * serialize to more than `limit` characters. The first one is always added: a
+	 * blob's own graph can't be split.
+	 * @param {Parameters<EnvironmentModulesAccumulator["add"]>[0]} environmentModules
+	 * @param {number} limit
+	 * @returns {boolean} `false` when it didn't fit and nothing was added.
+	 */
+	tryAdd(environmentModules, limit) {
+		const { chars, strings } = this.#growth(environmentModules);
+		if (this.#projects.size > 0 && this.#chars + chars > limit) return false;
+		this.#chars += chars;
+		for (const string of strings) this.#strings.add(string);
+		for (const [projectName, project] of Object.entries(environmentModules)) {
+			let tables = this.#tables.get(projectName);
+			if (!tables) this.#tables.set(projectName, (tables = new Map()));
+			for (const [envName, { idTable }] of Object.entries(project.environments)) {
+				let table = tables.get(envName);
+				if (!table) tables.set(envName, (table = new Set()));
+				for (const id of idTable) table.add(id);
+			}
+		}
+		this.add(environmentModules);
+		return true;
+	}
+
+	/**
+	 * Upper bound on the characters {@link add} would add to the serialized graphs:
+	 * only what isn't accumulated yet counts. vitest only writes strings as
+	 * `external` values, so nothing else is measured exactly.
+	 * @param {Parameters<EnvironmentModulesAccumulator["add"]>[0]} environmentModules
+	 * @returns {{ chars: number, strings: Set<unknown> }} `strings`: the strings seen for the first time.
+	 */
+	#growth(environmentModules) {
+		/** @type {Set<unknown>} */
+		const strings = new Set();
+		// A string's own text, the first time it's used.
+		const text = (/** @type {unknown} */ value) => {
+			if (this.#strings.has(value) || strings.has(value)) return 0;
+			strings.add(value);
+			return JSON.stringify(value ?? null).length + 1;
+		};
+		let chars = 0;
+		for (const [projectName, project] of Object.entries(environmentModules)) {
+			const acc = this.#projects.get(projectName);
+			// The name is an object key. The rest: the project's own object, its `environments` object and its `external` list.
+			if (!acc) chars += JSON.stringify(projectName).length + 100;
+			for (const [id, externalized] of project.external) {
+				// `["id","value"],` and its reference in `external`. A known id only gets a new value.
+				if (!acc?.external.has(id)) chars += text(id) + 3 * REF_CHARS + 3;
+				chars += text(externalized);
+			}
+			for (const [envName, graph] of Object.entries(project.environments)) {
+				const modules = acc?.environments.get(envName);
+				const table = this.#tables.get(projectName)?.get(envName);
+				// The name is an object key. The rest: the environment's object, its `idTable` and its `modules` list.
+				if (!modules) chars += JSON.stringify(envName).length + 100;
+				const { idTable } = graph;
+				// Every environment's table refers to its ids itself, the text is shared.
+				for (const id of idTable) if (!table?.has(id)) chars += REF_CHARS + text(id);
+				for (const [id, , , importedIds] of graph.modules) {
+					const entry = modules?.get(idTable[id]);
+					// `[id,file,url,"imports"],`, its reference in `modules`, and the `[],` of its imports.
+					if (!entry) chars += 3 * INDEX_CHARS + REF_CHARS + 3 + REF_CHARS + 3;
+					for (const importedId of importedIds) if (!entry?.imports.has(idTable[importedId])) chars += INDEX_CHARS;
+				}
+			}
+		}
+		return { chars, strings };
+	}
 
 	/**
 	 * Add one blob's `environmentModules`.
@@ -419,7 +515,7 @@ export class EnvironmentModulesAccumulator {
  * @param {unknown[]} opts.errors - Run errors, concatenated.
  * @param {{ files: Function, fileCoverageFor: Function } | null} opts.coverageMap - The merged coverage map, or `null` when no input had coverage.
  * @param {number} opts.executionTime - Summed execution time.
- * @param {EnvironmentModulesAccumulator} opts.environmentModules - The unioned module graphs.
+ * @param {EnvironmentModulesAccumulator[]} opts.environmentModules - The unioned module graphs: one accumulator, or several when one would be too big for a blob.
  * @param {{ stringify: Function }} opts.flatted - `flatted` (see loadFlatted).
  * @param {number} opts.split - Serialized characters (UTF-16 code units) a blob may weigh; `0` never splits.
  * @param {number} opts.inputChars - Serialized length (characters) of the batch's inputs.
@@ -439,22 +535,30 @@ async function writeReducedBlobs({
 }) {
 	const packTarget = split * PACK_TARGET_RATIO;
 
+	/**
+	 * Serialize, or return `null` when the result is longer than a string can be.
+	 * @param {unknown} value
+	 * @returns {string|null}
+	 */
+	const tryStringify = (value) => {
+		try {
+			return flatted.stringify(value);
+		} catch (error) {
+			if (error instanceof RangeError && error.message === "Invalid string length") return null;
+			throw error;
+		}
+	};
+
 	// The merged content is never much bigger than its inputs, so below the
 	// pack target one blob is safe and the measuring pass isn't worth it —
 	// unless it serializes over the cap anyway. The merged content can weigh
 	// more than its inputs, so the written blob is checked too; over the cap,
 	// the measured/split path below takes over. `split === 0` never splits:
 	// the blob is written however big it is.
-	if (!split || inputChars <= packTarget) {
-		const content = flatted.stringify([
-			expectedVersion,
-			files,
-			errors,
-			coverageMap ?? undefined,
-			executionTime,
-			environmentModules.toJSON()
-		]);
-		if (split === 0 || content.length <= split) {
+	if (!split || (inputChars <= packTarget && environmentModules.length === 1)) {
+		const blob = [expectedVersion, files, errors, coverageMap ?? undefined, executionTime, environmentModules[0].toJSON()];
+		const content = split ? tryStringify(blob) : flatted.stringify(blob);
+		if (content !== null && (!split || content.length <= split)) {
 			await fs.writeFile(output, content, "utf-8");
 			return [output];
 		}
@@ -462,9 +566,8 @@ async function writeReducedBlobs({
 
 	// Measure what every part serializes to: the coverage per source file (so
 	// it can be packed per blob), the test files and errors per entry, and the
-	// module graphs whole. All sizes are characters (UTF-16 code units) of the
+	// module graphs per accumulator. All sizes are characters (UTF-16 code units) of the
 	// serialized JSON — the same unit the cap counts.
-	const envModules = environmentModules.toJSON();
 	const covSizes = new Map();
 	if (coverageMap) {
 		for (const file of coverageMap.files()) {
@@ -476,23 +579,23 @@ async function writeReducedBlobs({
 	}
 	const fileSizes = files.map((file) => flatted.stringify(file).length);
 	const errorSizes = errors.map((error) => flatted.stringify(error).length);
-	const envModulesChars = flatted.stringify(envModules).length;
+	const graphSizes = environmentModules.map((graphs) => flatted.stringify(graphs.toJSON()).length);
 
 	// Pack every part into a blob of at most the pack target, biggest first,
 	// each part into the fullest blob it still fits. A part heavier than the
 	// pack target gets a blob of its own, and nothing else is packed onto it —
 	// so the only blob that can weigh more than the cap is one carrying a
 	// single part whose blob — the part with the blob's wrapper around it,
-	// which counts toward the cap too — weighs more than the cap. The module
-	// graph is one part: its ids reference one shared id table, so it can't be
-	// split below the graph.
-	/** @typedef {{ size: number, coverageFile?: string, testFile?: unknown, error?: unknown, graphs?: boolean }} MergePart */
+	// which counts toward the cap too — weighs more than the cap. An
+	// accumulator's module graphs are one part: vitest can only restore a graph
+	// that lists every module it refers to.
+	/** @typedef {{ size: number, coverageFile?: string, testFile?: unknown, error?: unknown, graphs?: EnvironmentModulesAccumulator }} MergePart */
 	/** @type {MergePart[]} */
 	const parts = [
 		...[...covSizes.keys()].map((file) => ({ size: /** @type {number} */ (covSizes.get(file)), coverageFile: file })),
 		...files.map((file, i) => ({ size: fileSizes[i], testFile: file })),
 		...errors.map((error, i) => ({ size: errorSizes[i], error })),
-		{ size: envModulesChars, graphs: true }
+		...environmentModules.map((graphs, i) => ({ size: graphSizes[i], graphs }))
 	].sort((a, b) => b.size - a.size);
 
 	/**
@@ -523,6 +626,7 @@ async function writeReducedBlobs({
 
 	// Serialize one bin's parts. A part is told apart by which field it
 	// carries — by presence, not truthiness (a falsy record still counts).
+	// `null` when the bin is too long for a string.
 	const serializeBin = (binParts, time) => {
 		/** @type {string[]} */
 		const binCoverage = [];
@@ -530,14 +634,20 @@ async function writeReducedBlobs({
 		const binFiles = [];
 		/** @type {unknown[]} */
 		const binErrors = [];
-		let hasGraphs = false;
+		/** @type {EnvironmentModulesAccumulator[]} */
+		const binGraphs = [];
 		for (const part of binParts) {
 			if ("coverageFile" in part) binCoverage.push(/** @type {string} */ (part.coverageFile));
 			else if ("testFile" in part) binFiles.push(part.testFile);
 			else if ("error" in part) binErrors.push(part.error);
-			else hasGraphs = true;
+			else binGraphs.push(/** @type {EnvironmentModulesAccumulator} */ (part.graphs));
 		}
-		return flatted.stringify([
+		let graphs = binGraphs[0];
+		if (binGraphs.length > 1) {
+			graphs = new EnvironmentModulesAccumulator();
+			for (const part of binGraphs) graphs.add(part.toJSON());
+		}
+		return tryStringify([
 			expectedVersion,
 			binFiles,
 			binErrors,
@@ -545,7 +655,7 @@ async function writeReducedBlobs({
 				? Object.fromEntries(binCoverage.map((file) => [file, coverageMap.fileCoverageFor(file).toJSON()]))
 				: undefined,
 			time,
-			hasGraphs ? envModules : {}
+			graphs ? graphs.toJSON() : {}
 		]);
 	};
 
@@ -555,7 +665,7 @@ async function writeReducedBlobs({
 	 * pack target but serialize together over the cap, re-pack them with a
 	 * target lowered by the measured inflation and write those bins instead.
 	 * A single part is never re-split: a source file's coverage, a test-file
-	 * record or the module graph can't be split below itself, so the one blob
+	 * record or an input's module graph can't be split below itself, so the one blob
 	 * that can end up over the cap is one carrying a single part that weighs
 	 * more than the cap with the wrapper around it (#228's exception — the
 	 * wrapper counts toward the cap, so a part measuring just under the cap can
@@ -566,11 +676,14 @@ async function writeReducedBlobs({
 	const writeBins = async (bins) => {
 		for (const bin of bins) {
 			const content = serializeBin(bin.parts, outputs.length === 0 ? executionTime : 0);
-			if (content.length > split && bin.parts.length > 1) {
+			if (content === null && bin.parts.length === 1) throw new RangeError("Invalid string length");
+			if ((content === null || content.length > split) && bin.parts.length > 1) {
 				// Together they weigh more than apart: the re-packed target is
 				// below the parts' own sum, so this always ends in at least two
 				// smaller bins and the recursion terminates.
-				const rescaled = Math.max(1, Math.floor(packTarget * (bin.chars / content.length)));
+				// Without a length to measure the inflation by, halve the bin.
+				const target = content === null ? bin.chars / 2 : packTarget * (bin.chars / content.length);
+				const rescaled = Math.max(1, Math.floor(target));
 				await writeBins(packParts(bin.parts, rescaled));
 				continue;
 			}
@@ -583,9 +696,7 @@ async function writeReducedBlobs({
 			outputs.push(blobPath);
 		}
 	};
-	const bins = packParts(parts, packTarget);
-	if (bins.length === 0) bins.push({ parts: [], chars: 0 });
-	await writeBins(bins);
+	await writeBins(packParts(parts, packTarget));
 	return outputs;
 }
 
@@ -602,8 +713,9 @@ async function writeReducedBlobs({
  * the heap (#228), so a union too big for one string is spread over several
  * blobs instead — coverage partitioned by source file (istanbul merging is per
  * source file, so the union over the outputs is the same map), and the test
- * files, errors and the module graph (whole, on one blob) placed on the blobs
- * with room for them; execution time stays on the first blob.
+ * files, errors and the module graphs (several, each the union of whole input
+ * graphs, when one would be too big) placed on the blobs with room for them;
+ * execution time stays on the first blob.
  *
  * @param {Object} opts
  * @param {string[]} opts.inputs - Blob files to merge.
@@ -619,7 +731,8 @@ async function writeReducedBlobs({
 export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted, libCoverage, split = DEFAULT_MERGE_SPLIT }) {
 	const files = [];
 	const errors = [];
-	const environmentModules = new EnvironmentModulesAccumulator();
+	const environmentModules = [new EnvironmentModulesAccumulator()];
+	const graphLimit = split ? split * PACK_TARGET_RATIO : Infinity;
 	let coverageMap = null;
 	let executionTime = 0;
 	// Serialized length (characters) of the inputs, summed: a size hint for the
@@ -641,7 +754,11 @@ export async function reduceBlobFiles({ inputs, output, expectedVersion, flatted
 		for (const file of blobFiles) files.push(file);
 		for (const error of blobErrors) errors.push(error);
 		executionTime += blobExecutionTime;
-		environmentModules.add(blobEnvironmentModules);
+		if (!environmentModules[environmentModules.length - 1].tryAdd(blobEnvironmentModules, graphLimit)) {
+			const next = new EnvironmentModulesAccumulator();
+			next.tryAdd(blobEnvironmentModules, graphLimit);
+			environmentModules.push(next);
+		}
 
 		if (coverage !== undefined && coverage !== null) {
 			// Without the library the caller falls back to vitest's own single merge.
@@ -745,8 +862,8 @@ function runReduceHelper({ jobFile, cwd, maxOldSpaceMb, nodeEnv, helperPath }) {
  * packs the union into blobs aimed at about three quarters of the `split` cap
  * (PACK_TARGET_RATIO), so a union near the cap can end in more than one blob
  * (#228), and every blob it writes stays under the cap — except that a blob
- * carrying only one part (a source file's coverage, a test-file record or the
- * module graph) can weigh over the cap, since that part can't be split below
+ * carrying only one part (a source file's coverage, a test-file record or one
+ * input's module graph) can weigh over the cap, since that part can't be split below
  * itself and the blob's wrapper counts toward the cap too. A normal round that
  * ends with at least as many blobs as it started with also stops the loop (see
  * below), returning its own set for the final merge to union again.
