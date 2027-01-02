@@ -191,3 +191,8 @@ aider.conf.yml
 *instructions*.md
 prompts/
 .github/copilot-instructions.md
+# tests/build/ holds tests, not build output (the build/ patterns above would hide it)
+!tests/build/
+
+# Staged sub-packages (npm run build:subpackages)
+dist-packages/
