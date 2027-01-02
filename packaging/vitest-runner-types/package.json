@@ -1,4 +1,5 @@
 {
+	"name": "@cldmv/vitest-runner-types",
 	"description": "TypeScript type declarations for @cldmv/vitest-runner",
 	"keywords": [
 		"vitest",
