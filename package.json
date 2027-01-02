@@ -5,7 +5,7 @@
 	"type": "module",
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.mjs",
-	"types": "./types/index.d.mts",
+	"types": "./types/stub/index.d.mts",
 	"exports": {
 		".": {
 			"vitest-runner-dev": {
@@ -13,7 +13,7 @@
 				"import": "./src/index.mjs",
 				"require": "./src/index.cjs"
 			},
-			"types": "./types/index.d.mts",
+			"types": "./types/stub/index.d.mts",
 			"import": "./dist/index.mjs",
 			"require": "./dist/index.cjs"
 		}
@@ -24,7 +24,7 @@
 	"files": [
 		"dist/",
 		"!dist/**/*.map",
-		"types/"
+		"types/stub/"
 	],
 	"scripts": {
 		"lint": "eslint --config .configs/eslint.config.mjs .",
@@ -37,9 +37,11 @@
 		"test:coverage": "vitest run --coverage --config .configs/vitest.config.mjs && npm run test:cjs",
 		"ci:coverage": "npm run test:dist && npm run test:cjs && vitest run --coverage --reporter=dot --maxWorkers=1 --config .configs/vitest.config.mjs",
 		"types:build": "tsc -p .configs/tsconfig.json && fix-headers --config .configs/fix-headers.json --input types",
+		"test:types": "vitest run --config .configs/vitest.config.mjs --mode=types tests/types/",
 		"types:check": "tsc -p .configs/tsconfig.json --noEmit",
 		"build": "node scripts/build.mjs",
-		"build:ci": "npm run lint && npm run format:check && npm run types:build && npm run build",
+		"build:subpackages": "node scripts/build-subpackages.mjs",
+		"build:ci": "npm run lint && npm run format:check && npm run types:build && npm run build && npm run build:subpackages && npm run test:types",
 		"prepack": "npm run build",
 		"fix:headers": "fix-headers --config .configs/fix-headers.json"
 	},
@@ -70,7 +72,13 @@
 		"flatted": "^3.4.4"
 	},
 	"peerDependencies": {
+		"@cldmv/vitest-runner-types": "^2.0.0",
 		"vitest": ">=1.0.0"
+	},
+	"peerDependenciesMeta": {
+		"@cldmv/vitest-runner-types": {
+			"optional": true
+		}
 	},
 	"engines": {
 		"node": ">=22.0.0"

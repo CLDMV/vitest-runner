@@ -277,8 +277,9 @@ jobs:
             # Requires: the coverage_command produces coverage/coverage-summary.json
             enable_coverage_badge: ${{ github.event.inputs.enable_coverage_badge != 'false' }}
             default_branch: ${{ github.event.inputs.default_branch || 'master' }} # Badge only pushed when a push lands on this branch
-            # build:ci (lint + format:check + types:build + the per-file build into dist/)
-            # leaves src/ in place, so coverage still measures src/** after the build runs.
+            # build:ci (lint + format:check + types:build + the per-file build into dist/ +
+            # build:subpackages + test:types) leaves src/ in place, so coverage still measures
+            # src/** after the build runs.
             coverage_build_command: "npm run build:ci"
             coverage_command: ${{ github.event.inputs.coverage_command || 'npm run ci:coverage' }}
             coverage_summary_path: ${{ github.event.inputs.coverage_summary_path || 'coverage/coverage-summary.json' }}

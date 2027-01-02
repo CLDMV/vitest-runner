@@ -47,4 +47,4 @@ jobs:
             # Satellite packages (same value as publish.yml's extra_packages) as
             # a JSON array of {name, dir}; empty disables. Globs get no file.
             # See docs/conventions/satellite-packages.md.
-            extra_packages: ""
+            extra_packages: '[{ "name": "@cldmv/vitest-runner-types", "dir": "dist-packages/vitest-runner-types" }]'
