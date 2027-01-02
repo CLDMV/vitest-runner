@@ -1,6 +1,7 @@
 {
 	"name": "@cldmv/vitest-runner-types",
 	"description": "TypeScript type declarations for @cldmv/vitest-runner",
+	"license": "Apache-2.0",
 	"keywords": [
 		"vitest",
 		"test-runner",
