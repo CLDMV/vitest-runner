@@ -24,8 +24,8 @@
  *
  * Its package.json has three layers, computed over authored over inherited:
  *   - inherited: the legal and project fields of the root package.json.
- *   - authored:  description and keywords from packaging/vitest-runner-types/package.json.
- *   - computed:  name, version, types, exports, files, dependencies, peers and repository.directory.
+ *   - authored:  name, description and keywords from packaging/vitest-runner-types/package.json.
+ *   - computed:  version, types, exports, files, dependencies, peers and repository.directory.
  *
  * SUBPACKAGES_OUT stages somewhere other than dist-packages/.
  */
@@ -89,14 +89,13 @@ function stageDeclarations(stage, core, name) {
 
 function main() {
 	const core = readJson(path.join(root, "package.json"));
-	const name = `${core.name.split("/")[0]}/${FOLDER}`;
+	const { name, description, keywords } = readJson(path.join(packaging, "package.json"));
 	assertPeerRange(core, name);
 
 	const stage = path.join(path.resolve(process.env.SUBPACKAGES_OUT || path.join(root, "dist-packages")), FOLDER);
 	rmSync(stage, { recursive: true, force: true });
 	const declarations = stageDeclarations(stage, core, name);
 
-	const { description, keywords } = readJson(path.join(packaging, "package.json"));
 	const inherited = Object.fromEntries(INHERITED.filter((field) => field in core).map((field) => [field, core[field]]));
 	// The declarations use Node's types, and import types from some of the runner's dependencies
 	// (chalk). The types package has to name them itself, or a strict node_modules layout such as
