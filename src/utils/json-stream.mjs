@@ -21,8 +21,7 @@
  * @module vitest-runner/src/utils/json-stream
  */
 
-import { constants } from "node:buffer";
-import { createReadStream } from "node:fs";
+import { Buffer, constants } from "node:buffer";
 import fs from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 
@@ -254,11 +253,18 @@ class JsonChunkParser {
  * @returns {Promise<any>}
  */
 export async function readJsonFile(file) {
-	// A UTF-8 file never has more characters than bytes.
-	if ((await fs.stat(file)).size <= constants.MAX_STRING_LENGTH) return JSON.parse(await fs.readFile(file, "utf-8"));
-	const parser = new JsonChunkParser();
-	const decoder = new StringDecoder("utf-8");
-	for await (const chunk of createReadStream(file, { highWaterMark: CHUNK })) parser.write(decoder.write(chunk));
-	parser.write(decoder.end(), true);
-	return parser.result;
+	const handle = await fs.open(file);
+	try {
+		// A UTF-8 file never has more characters than bytes.
+		if ((await handle.stat()).size <= constants.MAX_STRING_LENGTH) return JSON.parse(await handle.readFile("utf-8"));
+		const parser = new JsonChunkParser();
+		const decoder = new StringDecoder("utf-8");
+		const buffer = Buffer.allocUnsafe(CHUNK);
+		let read;
+		while ((read = (await handle.read(buffer, 0, CHUNK)).bytesRead)) parser.write(decoder.write(buffer.subarray(0, read)));
+		parser.write(decoder.end(), true);
+		return parser.result;
+	} finally {
+		await handle.close();
+	}
 }
