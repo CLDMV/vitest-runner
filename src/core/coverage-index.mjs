@@ -7,9 +7,9 @@
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-12-22T21:59:19-08:00 (1798005559)
+ *	@Last modified time: 2027-01-02T03:54:51-08:00 (1798890891)
  *	-----
- *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *	@Copyright: Copyright (c) 2013-2027 Catalyzed Motivation Inc. All rights reserved.
  *	@License: Apache-2.0 (see LICENSE)
  *
  */
@@ -68,6 +68,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readJsonFile, writeJsonFile } from "../utils/json-stream.mjs";
 import { resolveBin } from "../utils/resolve.mjs";
 import { findVitestPackage, loadBlobLibraries } from "./merge-batches.mjs";
 
@@ -326,7 +327,8 @@ export async function writeCoverageIndex({
 	const outPath = path.join(outputDir, COVERAGE_INDEX_FILENAME);
 	// Only the legacy combination is pretty-printed; for the others size is the point.
 	const pretty = granularity === "function" && paths === "full";
-	await fs.writeFile(outPath, `${pretty ? JSON.stringify(index, null, "\t") : JSON.stringify(index)}\n`, "utf-8");
+	// Written piece by piece: the index can be longer than V8's longest string.
+	await writeJsonFile(outPath, index, pretty ? "\t" : "");
 	return { path: outPath, files: Object.keys(index.files).length, testFiles: seen.size, granularity, paths };
 }
 
@@ -399,7 +401,7 @@ function indexShape(index) {
  */
 export async function readCoverageIndex(file) {
 	const name = path.basename(file);
-	const index = JSON.parse(await fs.readFile(file, "utf-8"));
+	const index = await readJsonFile(file);
 	if (!index || typeof index !== "object" || !index.files || typeof index.files !== "object")
 		throw new Error(`${name} is not a coverage index`);
 	const { granularity, paths } = indexShape(index);
